@@ -8,4 +8,6 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-Python_OracleDbHelper_Roadmap.md
+Python_OracleDbHelper_Roadmap.md.pytest_cache/
+.ruff_cache/
+.mypy_cache/

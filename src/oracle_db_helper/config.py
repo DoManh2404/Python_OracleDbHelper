@@ -1,0 +1,69 @@
+"""Offline configuration for a single Oracle database and its pool."""
+
+from dataclasses import dataclass, field
+
+from .errors import ConfigurationError
+
+
+def _integer(name: str, value: int, minimum: int) -> None:
+    if type(value) is not int or value < minimum:
+        raise ConfigurationError(f"{name} must be an integer >= {minimum}")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OracleConfig:
+    """Settings for one pool using password authentication and one Oracle target.
+
+    Choose a DSN, a TNS alias, or a host with either a service name or SID.
+    An omitted port in host mode selects 1521. Timeout suffixes give the units.
+    """
+
+    user: str = field(repr=False)
+    password: str = field(repr=False)
+    dsn: str | None = field(default=None, repr=False)
+    tns_alias: str | None = field(default=None, repr=False)
+    host: str | None = field(default=None, repr=False)
+    port: int | None = None
+    service_name: str | None = field(default=None, repr=False)
+    sid: str | None = field(default=None, repr=False)
+    pool_min: int = 1
+    pool_max: int = 4
+    pool_increment: int = 1
+    connect_timeout_s: int = 10
+    acquire_timeout_ms: int = 5000
+    call_timeout_ms: int = 30000
+
+    def __post_init__(self) -> None:
+        for name in ("user", "password"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ConfigurationError(f"{name} must be a nonblank string")
+
+        for name in ("dsn", "tns_alias", "host", "service_name", "sid"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ConfigurationError(f"{name} must be a nonblank string when supplied")
+
+        if sum(value is not None for value in (self.dsn, self.tns_alias, self.host)) != 1:
+            raise ConfigurationError("Supply exactly one of dsn, tns_alias or host")
+        if self.host is None:
+            if any(value is not None for value in (self.port, self.sid, self.service_name)):
+                raise ConfigurationError("port, sid and service_name require host")
+        else:
+            if (self.sid is None) == (self.service_name is None):
+                raise ConfigurationError("Host requires exactly one of sid or service_name")
+            if self.port is None:
+                object.__setattr__(self, "port", 1521)
+            else:
+                _integer("port", self.port, 1)
+                if self.port > 65535:
+                    raise ConfigurationError("port must be <= 65535")
+
+        _integer("pool_min", self.pool_min, 0)
+        _integer("pool_max", self.pool_max, 1)
+        if self.pool_min > self.pool_max:
+            raise ConfigurationError("pool_min must be <= pool_max")
+        _integer("pool_increment", self.pool_increment, int(self.pool_min < self.pool_max))
+        _integer("connect_timeout_s", self.connect_timeout_s, 1)
+        _integer("acquire_timeout_ms", self.acquire_timeout_ms, 1)
+        _integer("call_timeout_ms", self.call_timeout_ms, 1)

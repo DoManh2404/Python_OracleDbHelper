@@ -1,0 +1,38 @@
+# Public contract
+
+This document records the TASK-02 design. PROGRESS.md identifies the implemented subset.
+
+| Planned entry point | Contract |
+|---|---|
+| OracleDbHelper.open() / close(timeout) | Own pools. Close waits for leases up to its deadline. |
+| session(alias) / transaction(alias) | Synchronous context managers. Omit alias only for a single database. Each scope owns one connection. |
+| health_check(alias) | Borrow and ping. Report alias, health, latency and safe reason. Distinguish pool saturation from database failure. |
+| query(sql, binds) | One SELECT, ordered column metadata and rows of tuples, including duplicate column names. |
+| scalar(sql, binds) | First column of first row. No row raises NoDataError. SQL NULL returns None. |
+| stream(sql, binds, fetch_size) | Context-managed, batched iterator bound to the session. |
+| execute(sql, binds) | Transaction-only DML with rowcount and optional single-row RETURNING outputs. |
+| execute_many(sql, rows, batch_size) | Atomic across chunks, empty input returns zero. |
+| call_procedure(name, binds) | Transaction-only call with named OUT and IN OUT values. |
+| call_function(name, return_type, binds) | Typed return value and separate named outputs. |
+
+All operations share the enclosing session's connection. Successful transaction exit commits once. Errors escaping the scope roll back. Driver execution/fetch errors invalidate a transaction even when caught inside the scope. Failed rollback discards the connection. Ambiguous commit raises CommitOutcomeUnknownError. Read scopes close streams and clean up before release. DDL and self-committing PL/SQL can exceed this atomicity guarantee. Nested transactions, savepoints and distributed commit need separate approval.
+
+Named binds use keys without the colon. Out, InOut and TypedIn describe direction, type and size when required. Keep NULL distinct from missing rows, preserve NUMBER precision with int/Decimal, distinguish timestamp semantics, materialize bounded LOBs and release each REF CURSOR with its session. Business result codes remain separate from rowcount and function return values.
+
+Planned root OracleDbHelperError covers configuration, lifecycle, connection, execution and transaction errors. Subtypes distinguish closed/wrong-thread sessions, shutdown or acquire timeout, bind/integrity/batch errors, no data and unknown commit. Only concrete implemented exceptions are exported.
+
+## Implemented in TASK-05
+
+Import OracleConfig and ConfigurationError from oracle_db_helper. Construct OracleConfig with keyword arguments. It validates local values at construction and is immutable. All target names, user and password are omitted from repr. Treat the actual fields as sensitive, including when serializing the dataclass.
+
+| Fields | Contract |
+|---|---|
+| user, password | Required nonblank strings, preserved verbatim. Password authentication is the first supported configuration. |
+| dsn or tns_alias | One nonblank Oracle DSN or net service alias supplied by the application. Pass host components only in the separate host form. Driver resolution is deferred. |
+| host, port, service_name or sid | Host requires exactly one of service_name and sid. Port defaults to 1521 and ranges from 1 to 65535. |
+| pool_min, pool_max, pool_increment | Defaults 1, 4, 1. Minimum may be zero. Maximum is positive and at least the minimum. A growing pool requires a positive increment. A fixed pool also accepts zero increment. |
+| connect_timeout_s | Positive integer seconds for transport connection establishment. Default 10. |
+| acquire_timeout_ms | Positive integer milliseconds to wait for a pool slot. Default 5000. |
+| call_timeout_ms | Positive integer milliseconds per database round trip. Default 30000. |
+
+Invalid values and conflicting fields raise ConfigurationError, a subtype of OracleDbHelperError and ValueError. Validation performs no DNS, TNS lookup or database I/O. Timeout enforcement belongs to the connection and pool implementation.
