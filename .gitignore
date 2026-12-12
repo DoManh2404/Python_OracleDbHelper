@@ -1,0 +1,11 @@
+.env
+.venv/
+secrets/
+backups/
+.venv-dev/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+Python_OracleDbHelper_Roadmap.md
