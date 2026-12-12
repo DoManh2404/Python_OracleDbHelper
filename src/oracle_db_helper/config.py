@@ -1,6 +1,7 @@
 """Offline configuration for a single Oracle database and its pool."""
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from .errors import ConfigurationError
 
@@ -67,3 +68,19 @@ class OracleConfig:
         _integer("connect_timeout_s", self.connect_timeout_s, 1)
         _integer("acquire_timeout_ms", self.acquire_timeout_ms, 1)
         _integer("call_timeout_ms", self.call_timeout_ms, 1)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DriverConfig:
+    """Process-wide Oracle driver mode and optional Thick client directory."""
+
+    mode: Literal["thin", "thick"] = "thin"
+    lib_dir: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("thin", "thick"):
+            raise ConfigurationError("mode must be thin or thick")
+        if self.lib_dir is not None and (
+            self.mode != "thick" or not isinstance(self.lib_dir, str) or not self.lib_dir.strip()
+        ):
+            raise ConfigurationError("lib_dir requires Thick mode and a nonblank directory")

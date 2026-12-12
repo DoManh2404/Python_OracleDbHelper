@@ -1,0 +1,131 @@
+"""Lifecycle of one native pool, shared only within its creating process."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from math import isfinite
+from threading import Condition
+
+import oracledb
+
+from .config import DriverConfig, OracleConfig
+from .connection import DEFAULT_DRIVER, configure_params, initialize_driver, managed_connection
+from .errors import ConnectionError, LifecycleError, PoolTimeoutError, ShutdownTimeoutError
+
+
+class NativePool:
+    """Own a single database pool for the helper's internal session scopes."""
+
+    def __init__(self, config: OracleConfig, driver: DriverConfig = DEFAULT_DRIVER) -> None:
+        self._config = config
+        self._driver = driver
+        self._condition = Condition()
+        self._pool: oracledb.ConnectionPool | None = None
+        self._opening = False
+        self._closing = False
+        self._leases = 0
+        self._disposing = False
+
+    def open(self) -> None:
+        """Create the native pool once; concurrent callers share the result."""
+        with self._condition:
+            self._condition.wait_for(lambda: not self._opening or self._closing)
+            if self._closing:
+                raise LifecycleError("Pool is closing or closed")
+            if self._pool is not None:
+                return
+            self._opening = True
+
+        try:
+            initialize_driver(self._driver)
+            cfg = self._config
+            params = oracledb.PoolParams(
+                min=cfg.pool_min,
+                max=cfg.pool_max,
+                increment=cfg.pool_increment,
+                getmode=oracledb.PoolGetMode.TIMEDWAIT,
+                wait_timeout=cfg.acquire_timeout_ms,
+            )
+            configure_params(params, cfg)
+            pool = oracledb.create_pool(cfg.dsn or cfg.tns_alias, params=params)
+            with self._condition:
+                self._pool = pool
+                if self._closing:
+                    raise LifecycleError("Pool shutdown began during initialization")
+        except oracledb.Error as exc:
+            raise ConnectionError("Cannot create Oracle pool") from exc
+        finally:
+            with self._condition:
+                self._opening = False
+                self._condition.notify_all()
+
+    @contextmanager
+    def acquire(self) -> Iterator[oracledb.Connection]:
+        """Borrow for one internal scope; register before the blocking driver call."""
+        with self._condition:
+            if self._closing or self._pool is None:
+                raise LifecycleError("Pool is not accepting connections")
+            pool = self._pool
+            self._leases += 1
+
+        try:
+            try:
+                conn = pool.acquire()
+            except oracledb.Error as exc:
+                detail = exc.args[0] if exc.args else None
+                if getattr(detail, "full_code", None) in ("DPY-4005", "ORA-24459", "ORA-24457"):
+                    raise PoolTimeoutError("Oracle pool wait timed out") from exc
+                raise ConnectionError("Cannot acquire pooled Oracle connection") from exc
+
+            def finish(ready: bool) -> None:
+                if not ready:
+                    pool.drop(conn)
+                    return
+                try:
+                    if conn.is_healthy():
+                        if conn.transaction_in_progress:
+                            conn.rollback()
+                        pool.release(conn)
+                        return
+                except Exception as exc:
+                    try:
+                        pool.drop(conn)
+                    except Exception as drop_error:
+                        exc.add_note(f"Pool drop also failed ({type(drop_error).__name__})")
+                    raise
+                pool.drop(conn)
+
+            with managed_connection(conn, self._config, finish) as borrowed:
+                with self._condition:
+                    if self._closing:
+                        raise LifecycleError("Pool shutdown began during acquire")
+                yield borrowed
+        finally:
+            with self._condition:
+                self._leases -= 1
+                self._condition.notify_all()
+
+    def close(self, timeout: float = 30.0) -> None:
+        """Stop admission and wait up to timeout seconds for initialization and leases."""
+        if not isfinite(timeout) or timeout < 0:
+            raise ValueError("timeout must be finite and nonnegative")
+        with self._condition:
+            self._closing = True
+            self._condition.notify_all()
+            if not self._condition.wait_for(
+                lambda: not self._opening and not self._disposing and self._leases == 0, timeout
+            ):
+                raise ShutdownTimeoutError("Timed out draining Oracle pool")
+            pool = self._pool
+            if pool is None:
+                return
+            self._disposing = True
+        try:
+            pool.close()
+            with self._condition:
+                self._pool = None
+        except oracledb.Error as exc:
+            raise ConnectionError("Cannot close Oracle pool") from exc
+        finally:
+            with self._condition:
+                self._disposing = False
+                self._condition.notify_all()

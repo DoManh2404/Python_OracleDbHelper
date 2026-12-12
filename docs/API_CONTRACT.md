@@ -36,3 +36,13 @@ Import OracleConfig and ConfigurationError from oracle_db_helper. Construct Orac
 | call_timeout_ms | Positive integer milliseconds per database round trip. Default 30000. |
 
 Invalid values and conflicting fields raise ConfigurationError, a subtype of OracleDbHelperError and ValueError. Validation performs no DNS, TNS lookup or database I/O. Timeout enforcement belongs to the connection and pool implementation.
+
+## Implemented in TASK-06 and TASK-07
+
+DriverConfig defaults to Thin. For Thick, select mode="thick" and optionally supply lib_dir. The driver owns process mode selection, including conflicts with Oracle clients initialized elsewhere. ConfigurationError retains the original driver failure.
+
+The internal standalone_connection scope owns and closes its physical connection. NativePool owns a single native driver pool. Its acquire scope borrows a connection on behalf of the execution layer. That layer must use the handle synchronously on its owning thread, inside the scope. These primitives are internal; the application-facing session API remains scheduled work.
+
+Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health, rolls back pending work before release and drops an unusable handle. A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
+
+Pool close(timeout) uses seconds, with 30 seconds by default, for waiting on initialization, pending acquires, borrowed handles and another closing thread. The final native close is synchronous. Shutdown is terminal for this owner. After ShutdownTimeoutError or a native close failure, another close call can finish cleanup. Construct a new owner to open a new pool.

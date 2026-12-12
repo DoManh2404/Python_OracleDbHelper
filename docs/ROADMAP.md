@@ -18,8 +18,8 @@
 - [x] TASK-03 — Initialize repository
 - [x] TASK-04 — Development rules & documentation
 - [x] TASK-05 — Database Configuration
-- [ ] TASK-06 — Connection Manager
-- [ ] TASK-07 — Native Connection Pool
+- [x] TASK-06 — Connection Manager
+- [x] TASK-07 — Native Connection Pool
 - [ ] TASK-08 — Multiple Database
 - [ ] TASK-09 — Query Executor
 - [ ] TASK-10 — Result Mapping

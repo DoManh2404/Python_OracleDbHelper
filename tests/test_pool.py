@@ -1,0 +1,199 @@
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import Mock, PropertyMock, patch
+
+import oracledb
+import pytest
+
+from oracle_db_helper import OracleConfig
+from oracle_db_helper.errors import (
+    ConnectionError,
+    LifecycleError,
+    PoolTimeoutError,
+    ShutdownTimeoutError,
+)
+from oracle_db_helper.pool import NativePool
+
+
+@pytest.fixture
+def factory() -> Iterator[Mock]:
+    with (
+        patch.object(oracledb, "enable_thin_mode"),
+        patch.object(oracledb, "create_pool") as create,
+    ):
+        yield create
+
+
+@pytest.fixture
+def owner() -> NativePool:
+    return NativePool(OracleConfig(user="test", password="test", tns_alias="TEST"))
+
+
+def test_pool_options_and_release(factory: Mock, owner: NativePool) -> None:
+    owner.open()
+    params = factory.call_args.kwargs["params"]
+    assert factory.call_args.args == ("TEST",)
+    assert (params.min, params.max, params.increment) == (1, 4, 1)
+    assert (params.getmode, params.wait_timeout) == (oracledb.PoolGetMode.TIMEDWAIT, 5000)
+    native = factory.return_value
+    native.acquire.return_value.transaction_in_progress = True
+    with owner.acquire() as conn:
+        assert conn.call_timeout == 30000
+        assert conn.autocommit is False
+    native.acquire.return_value.rollback.assert_called_once()
+    native.release.assert_called_once_with(conn)
+    owner.close()
+    owner.close()
+    native.close.assert_called_once_with()
+
+
+def test_concurrent_open(factory: Mock, owner: NativePool) -> None:
+    with ThreadPoolExecutor(4) as executor:
+        list(executor.map(lambda _: owner.open(), range(12)))
+    factory.assert_called_once()
+
+
+def test_retry_failed_open_and_close(factory: Mock, owner: NativePool) -> None:
+    factory.side_effect = oracledb.Error()
+    with pytest.raises(ConnectionError):
+        owner.open()
+    factory.side_effect = None
+    owner.open()
+    factory.return_value.close.side_effect = oracledb.Error()
+    with pytest.raises(ConnectionError):
+        owner.close()
+    factory.return_value.close.side_effect = None
+    owner.close()
+    factory.return_value.close.assert_called_with()
+
+
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        ("DPY-4005", PoolTimeoutError),
+        ("ORA-24457", PoolTimeoutError),
+        ("ORA-01017", ConnectionError),
+    ],
+)
+def test_acquire_failure(
+    factory: Mock, owner: NativePool, code: str, error: type[Exception]
+) -> None:
+    owner.open()
+    failure = oracledb.Error(SimpleNamespace(full_code=code))
+    factory.return_value.acquire.side_effect = failure
+    with pytest.raises(error) as caught, owner.acquire():
+        pytest.fail("unexpected lease")
+    assert type(caught.value) is error
+    assert caught.value.__cause__ is failure
+    owner.close(timeout=0)
+
+
+def test_shutdown_with_lease(factory: Mock, owner: NativePool) -> None:
+    owner.open()
+    with owner.acquire():
+        with pytest.raises(ShutdownTimeoutError):
+            owner.close(timeout=0)
+        with pytest.raises(LifecycleError), owner.acquire():
+            pytest.fail("unexpected lease")
+        factory.return_value.close.assert_not_called()
+    owner.close(timeout=0)
+    factory.return_value.close.assert_called_once_with()
+
+
+def test_pending_acquire_during_shutdown(factory: Mock, owner: NativePool) -> None:
+    started, proceed = Event(), Event()
+
+    def delayed_acquire() -> Mock:
+        started.set()
+        assert proceed.wait(3)
+        return Mock()
+
+    def borrow() -> None:
+        with owner.acquire():
+            pytest.fail("lease admitted during shutdown")
+
+    native = factory.return_value
+    native.acquire.side_effect = delayed_acquire
+    owner.open()
+    with ThreadPoolExecutor(1) as executor:
+        future = executor.submit(borrow)
+        assert started.wait(3)
+        try:
+            with pytest.raises(ShutdownTimeoutError):
+                owner.close(timeout=0)
+        finally:
+            proceed.set()
+        with pytest.raises(LifecycleError):
+            future.result(timeout=3)
+    owner.close()
+    native.release.assert_called_once()
+
+
+@pytest.mark.parametrize("failure", ["setup", "rollback", "release", "unhealthy"])
+def test_drop_unusable(factory: Mock, owner: NativePool, failure: str) -> None:
+    owner.open()
+    native = factory.return_value
+    conn = native.acquire.return_value
+    if failure == "setup":
+        type(conn).call_timeout = PropertyMock(side_effect=oracledb.Error())
+    elif failure == "unhealthy":
+        conn.is_healthy.return_value = False
+    elif failure == "rollback":
+        conn.rollback.side_effect = oracledb.Error()
+    else:
+        native.release.side_effect = oracledb.Error()
+    if failure == "unhealthy":
+        with owner.acquire():
+            pass
+    else:
+        with pytest.raises(ConnectionError), owner.acquire():
+            pass
+    native.drop.assert_called_once_with(conn)
+    owner.close(timeout=0)
+
+
+def test_shutdown_during_creation(factory: Mock, owner: NativePool) -> None:
+    started, proceed = Event(), Event()
+    native = Mock()
+
+    def delayed_create(*args: object, **kwargs: object) -> Mock:
+        started.set()
+        assert proceed.wait(3)
+        return native
+
+    factory.side_effect = delayed_create
+    with ThreadPoolExecutor(1) as executor:
+        future = executor.submit(owner.open)
+        assert started.wait(3)
+        try:
+            with pytest.raises(ShutdownTimeoutError):
+                owner.close(timeout=0)
+        finally:
+            proceed.set()
+        with pytest.raises(LifecycleError):
+            future.result(timeout=3)
+    owner.close(timeout=0)
+    native.close.assert_called_once_with()
+
+
+def test_concurrent_close_honors_wait(factory: Mock, owner: NativePool) -> None:
+    started, proceed = Event(), Event()
+
+    def delayed_close() -> None:
+        started.set()
+        assert proceed.wait(3)
+
+    owner.open()
+    factory.return_value.close.side_effect = delayed_close
+    with ThreadPoolExecutor(1) as executor:
+        future = executor.submit(owner.close)
+        assert started.wait(3)
+        try:
+            with pytest.raises(ShutdownTimeoutError):
+                owner.close(timeout=0)
+        finally:
+            proceed.set()
+        future.result(timeout=3)
+    factory.return_value.close.assert_called_once_with()
