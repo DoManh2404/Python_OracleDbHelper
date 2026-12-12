@@ -10,5 +10,7 @@
 | 05 | Complete | OracleConfig validates targets, pool bounds, timeout units and credentials offline. Combined suite 30 passed, Ruff clean, strict mypy clean (5 files). |
 | 06 | Complete | Standalone lifecycle, process mode selection, timeout and cleanup tested offline. 35 tests passed at this stage. |
 | 07 | Complete | Native timed-wait pool, concurrent open/close, in-flight acquire, shutdown deadline, release/drop and failure recovery tested with driver mocks. Full suite 49 passed; Ruff and strict mypy clean. |
+| 08 | Complete | Lazy alias registry, isolated activation, concurrent first use, eager startup cleanup and per-alias/global shutdown tested with mocked driver pools. |
+| 09 | Complete | Named binds, ordered results, no row vs NULL, session ownership and cursor/connection cleanup covered offline. Combined suite 63 passed. Ruff and strict mypy clean. |
 
-Next planned task is TASK-08, Multiple Database.
+Next planned task is TASK-10, Result Mapping.

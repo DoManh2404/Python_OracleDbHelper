@@ -46,3 +46,21 @@ The internal standalone_connection scope owns and closes its physical connection
 Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health, rolls back pending work before release and drops an unusable handle. A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
 
 Pool close(timeout) uses seconds, with 30 seconds by default, for waiting on initialization, pending acquires, borrowed handles and another closing thread. The final native close is synchronous. Shutdown is terminal for this owner. After ShutdownTimeoutError or a native close failure, another close call can finish cleanup. Construct a new owner to open a new pool.
+
+## Implemented in TASK-08 and TASK-09
+
+Construct OracleDbHelper(databases, driver=...) with a mapping or an iterable of (alias, OracleConfig) pairs. Aliases are nonblank, case-sensitive and unique. Use pairs when importing entries from a source where duplicates may occur. A Python dictionary has already collapsed duplicate keys. Driver mode is shared across aliases in the process.
+
+Entering helper.session(alias) initializes only that pool and borrows one connection. Omit the alias only for a single configured database. Explicit helper.open() warms all enabled pools. If warm-up fails, the helper initiates shutdown and reports the original failure. Concurrent sessions on different pools can initialize independently.
+
+close_alias(alias, timeout=30) disables that alias for the lifetime of the helper. Other aliases keep serving sessions. close(timeout=30) blocks admission across the registry and attempts every pool using one drain budget in seconds. Existing sessions finish their scope. Retry close after a drain timeout. An alias closed individually still counts toward the requirement to specify an alias on a multi-database helper.
+
+| Session operation | Result on success | No row |
+|---|---|---|
+| query(sql, binds=None) | QueryResult with columns (name, Oracle type) and rows in projection order | Empty rows, metadata retained |
+| query_one(sql, binds=None) | First row as a tuple, including a row of NULL values | None |
+| query_scalar(sql, binds=None), also named scalar | First column of first row, including None for SQL NULL | NoDataError |
+
+Pass application-controlled SELECT or WITH queries and a mapping of names to bind values. Query methods own and close their cursor. The session retains the connection for subsequent operations until scope exit. Invalid bind shapes raise BindError. Driver execution/fetch failures raise ExecutionError with their cause. A closed or foreign-thread session rejects access before touching the driver. Use a database account with read-only privileges when read-only access must be enforced by Oracle.
+
+This stage returns driver-converted scalar column values. A row containing a live Oracle LOB, cursor or object handle raises ExecutionError before it escapes the session. Type-specific conversion and cursor APIs belong to later tasks.

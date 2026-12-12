@@ -20,8 +20,8 @@
 - [x] TASK-05 — Database Configuration
 - [x] TASK-06 — Connection Manager
 - [x] TASK-07 — Native Connection Pool
-- [ ] TASK-08 — Multiple Database
-- [ ] TASK-09 — Query Executor
+- [x] TASK-08 — Multiple Database
+- [x] TASK-09 — Query Executor
 - [ ] TASK-10 — Result Mapping
 - [ ] TASK-11 — DML Executor
 - [ ] TASK-12 — Batch Execution

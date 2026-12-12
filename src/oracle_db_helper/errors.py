@@ -23,3 +23,23 @@ class LifecycleError(OracleDbHelperError):
 
 class ShutdownTimeoutError(LifecycleError):
     """Shutdown is pending while registered operations finish."""
+
+
+class SessionClosedError(LifecycleError):
+    """The session scope has ended."""
+
+
+class ThreadOwnershipError(LifecycleError):
+    """A different thread owns this session."""
+
+
+class ExecutionError(OracleDbHelperError):
+    """A query could not be executed or fetched."""
+
+
+class BindError(ExecutionError):
+    """Named bind input has an invalid shape."""
+
+
+class NoDataError(ExecutionError):
+    """A scalar query returned no row."""
