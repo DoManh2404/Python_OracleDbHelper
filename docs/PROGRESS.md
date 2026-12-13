@@ -15,7 +15,10 @@
 | 10 | Complete | Tuple/dict output, duplicate labels, empty results, dates and exact NUMBER handling tested offline. |
 | 11 | Complete | Independent DML, rowcount, named binds, commit outcomes, rollback/drop and cursor cleanup tested with driver mocks. |
 | 12 | Complete | Chunked array DML, global row offsets, atomic rollback, opt-in partial success, fatal errors and commit loss tested offline. Combined suite 83 passed. Ruff and strict mypy clean. |
+| 13 | Complete | On-demand fetchmany, bounded buffers, metadata, early close, exhaustion, abandoned streams and exception cleanup tested offline. |
+| 14 | Complete | Single lease, commit ordering, rollback-only state, rollback failure and ambiguous commit tested with driver mocks. |
+| 15 | Complete | Query, streaming, DML and atomic batch share one transaction connection. Wrong-thread and expired handle access tested. Full suite 98 passed; Ruff and strict mypy clean. |
 
-Next planned task is TASK-13, Streaming Query.
+Next planned task is TASK-16, Savepoints.
 
 Local environment maintenance: moved the Oracle Compose project, account and connection scripts, secret directory and test venv to `infra/oracle-local/`. Verified the same healthy container and volume, the Thin Mode query on FREEPDB1, 63 unit tests, Ruff and strict mypy.

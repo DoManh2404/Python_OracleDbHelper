@@ -14,3 +14,6 @@
 - TASK-10 uses a cursor-local NUMBER output handler compatible with the supported driver floor. Dictionary mapping rejects duplicate exact labels and requires explicit projection aliases.
 - TASK-11 exposes independent writes on OracleDbHelper. Each operation owns a single transaction and delegates rollback/drop on failure to the existing pool cleanup. The internal statement executors never commit, allowing later transaction scope reuse.
 - TASK-12 implements explicit partial success for independent batches only. The default remains atomic. All chunks share one commit boundary, including when collecting row-level errors in opt-in mode.
+- TASK-13 uses fetchmany with per-cursor arraysize and prefetchrows. Read sessions and transactions track open streams and reclaim them at scope exit. A one-shot helper iterator owns its own session context.
+- TASK-14 reuses the existing write and pool lifecycle for commit, ambiguity, rollback and drop. A transaction retains its first operation failure even if the application catches it.
+- TASK-15 uses a Transaction subtype of Session. Reads and writes share the borrowed connection and lower-level statement executors. Independent helper writes retain their original commit boundary.

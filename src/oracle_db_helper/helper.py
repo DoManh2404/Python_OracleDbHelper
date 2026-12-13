@@ -20,7 +20,7 @@ from .errors import (
     TransactionError,
 )
 from .pool import NativePool
-from .session import Session
+from .session import RowStream, Session, Transaction
 from .sql import named_binds, require_statement
 from .types import DmlResult
 
@@ -99,10 +99,30 @@ class OracleDbHelper:
         """Borrow one connection for read operations on its owning thread."""
         with self._borrow(alias) as conn:
             session = Session(conn)
-            try:
+            with session._scope():
                 yield session
-            finally:
-                session._invalidate()
+
+    @contextmanager
+    def query_iterator(
+        self,
+        sql: str,
+        binds: Mapping[str, object] | None = None,
+        fetch_size: int = 100,
+        *,
+        alias: str | None = None,
+    ) -> Iterator[RowStream]:
+        """Own a read session and stream together for a single streaming operation."""
+        with self.session(alias) as session, session.stream(sql, binds, fetch_size) as stream:
+            yield stream
+
+    @contextmanager
+    def transaction(self, alias: str | None = None) -> Iterator[Transaction]:
+        """Commit one shared lease on success and roll back pending work on failure."""
+        with self._write(alias) as conn:
+            transaction = Transaction(conn)
+            with transaction._scope():
+                yield transaction
+            transaction._check_committable()
 
     @contextmanager
     def _write(self, alias: str | None) -> Iterator[oracledb.Connection]:
@@ -139,8 +159,7 @@ class OracleDbHelper:
     ) -> DmlResult:
         """Write a batch with one commit. Partial row success requires explicit opt-in."""
         require_statement(sql, dml.DML_VERBS)
-        if type(batch_size) is not int or batch_size < 1:
-            raise ValueError("batch_size must be a positive integer")
+        dml.validate_batch_size(batch_size)
         if type(allow_partial) is not bool:
             raise ValueError("allow_partial must be boolean")
         key = self._resolve(alias)

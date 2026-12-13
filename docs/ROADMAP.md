@@ -25,9 +25,9 @@
 - [x] TASK-10 — Result Mapping
 - [x] TASK-11 — DML Executor
 - [x] TASK-12 — Batch Execution
-- [ ] TASK-13 — Streaming Query
-- [ ] TASK-14 — Transaction Manager
-- [ ] TASK-15 — Transaction Integration
+- [x] TASK-13 — Streaming Query
+- [x] TASK-14 — Transaction Manager
+- [x] TASK-15 — Transaction Integration
 - [ ] TASK-16 — Savepoints
 - [ ] TASK-17 — Stored Procedure
 - [ ] TASK-18 — Oracle Function

@@ -18,7 +18,7 @@ from .errors import (
     TransactionError,
 )
 from .helper import OracleDbHelper
-from .session import Session
+from .session import RowStream, Session, Transaction
 from .types import BatchRowError, Column, DmlResult, QueryResult
 
 __all__ = [
@@ -40,7 +40,9 @@ __all__ = [
     "OracleDbHelperError",
     "PoolTimeoutError",
     "QueryResult",
+    "RowStream",
     "Session",
+    "Transaction",
     "SessionClosedError",
     "ShutdownTimeoutError",
     "ThreadOwnershipError",

@@ -12,6 +12,12 @@ from .types import BatchRowError, DmlResult
 DML_VERBS = ("INSERT", "UPDATE", "DELETE", "MERGE")
 
 
+def validate_batch_size(batch_size: int) -> None:
+    """Validate the chunk size before starting array DML."""
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
+
+
 def execute(conn: oracledb.Connection, sql: str, binds: dict[str, object]) -> DmlResult:
     """Execute one validated statement without committing."""
     with operation_cursor(conn) as cursor:

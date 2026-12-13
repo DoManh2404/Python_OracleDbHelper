@@ -72,3 +72,22 @@ This stage returns driver-converted scalar column values. A row containing a liv
 - helper.execute_many(sql, rows, batch_size=1000, *, alias=None, allow_partial=False) consumes an iterable of named mappings with matching keys. It holds one pool lease across chunks and commits once. Empty input returns DmlResult(0) without borrowing. Rowcount sums affected database rows, which may differ from the number of inputs.
 - By default, reported row failures raise BatchError and the scope rolls back pending work across chunks. BatchError.errors contains zero-based input indexes and Oracle error codes from the failing chunk. With allow_partial=True, reported row-level failures are collected, and all successful writes commit together at the end. DmlResult.errors contains those rejected indexes and codes. Iterator, binding, cursor and statement-level failures still abort the whole operation. A fatal batch error may have no row index.
 - A known Oracle transaction rollback at commit raises TransactionError. An unconfirmed commit raises CommitOutcomeUnknownError and discards the connection. Reconcile the business key before any subsequent write. The helper never retries DML.
+
+## Implemented in TASK-13 through TASK-15
+
+Use `with session.stream(sql, binds, fetch_size=100) as rows` to iterate ordered tuples with column metadata at `rows.columns`. `session.query_iterator` is the same operation. A stream fetches its next batch on demand and uses the same exact-number mapping as query. Set fetch_size to a positive integer. Iteration retains one batch in Python; driver fetch and prefetch buffers are also sized in rows. Memory per batch depends on row width. Exhaustion, explicit close and context exit close the cursor. An early break inside a with block closes it at block exit. The session closes abandoned streams before returning its connection.
+
+For a single query use `with helper.query_iterator(sql, binds, fetch_size=100, alias="mes") as rows`. The helper borrows the connection at context entry and releases it at context exit. An enclosing session or transaction retains its own lease after a stream closes.
+
+```python
+with helper.transaction("mes") as tx:
+    tx.execute("UPDATE test_runs SET status=:status WHERE id=:id",
+               {"status": "complete", "id": run_id})
+    tx.execute_many("INSERT INTO measurements (run_id, value) VALUES (:id, :value)",
+                    measurements, batch_size=200)
+    count = tx.scalar("SELECT COUNT(*) FROM measurements WHERE run_id=:id", {"id": run_id})
+```
+
+Pass tx into collaborating functions. Its queries, streams, DML and atomic batch calls share one connection. All cursors close before the outer scope commits. Operations run on the borrowing thread. Independent helper methods still own separate scopes. A caught driver execution/fetch error or failed write operation leaves the transaction rollback-only. Subsequent operations and successful-looking scope exit raise TransactionError with the initial failure as the cause. Catching NoDataError for a valid empty SELECT permits the transaction to continue.
+
+An exception escaping the scope skips commit. Pool cleanup rolls back pending work before release, drops a connection if rollback fails and preserves the original exception. Commit confirmation and ambiguity follow the independent write rules above. Transaction batch execution always uses the atomic policy.
