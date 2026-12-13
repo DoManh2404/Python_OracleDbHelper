@@ -7,7 +7,7 @@ from threading import Lock
 import oracledb
 
 from .config import DriverConfig, OracleConfig
-from .errors import ConfigurationError, ConnectionError
+from .errors import CommitOutcomeUnknownError, ConfigurationError, ConnectionError
 
 _mode_lock = Lock()
 DEFAULT_DRIVER = DriverConfig()
@@ -59,7 +59,7 @@ def managed_connection(
         raise
     finally:
         try:
-            finish(ready)
+            finish(ready and not isinstance(primary, CommitOutcomeUnknownError))
         except Exception as cleanup:
             if primary is None:
                 raise ConnectionError("Oracle connection cleanup failed") from cleanup

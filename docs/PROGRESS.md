@@ -12,5 +12,10 @@
 | 07 | Complete | Native timed-wait pool, concurrent open/close, in-flight acquire, shutdown deadline, release/drop and failure recovery tested with driver mocks. Full suite 49 passed; Ruff and strict mypy clean. |
 | 08 | Complete | Lazy alias registry, isolated activation, concurrent first use, eager startup cleanup and per-alias/global shutdown tested with mocked driver pools. |
 | 09 | Complete | Named binds, ordered results, no row vs NULL, session ownership and cursor/connection cleanup covered offline. Combined suite 63 passed. Ruff and strict mypy clean. |
+| 10 | Complete | Tuple/dict output, duplicate labels, empty results, dates and exact NUMBER handling tested offline. |
+| 11 | Complete | Independent DML, rowcount, named binds, commit outcomes, rollback/drop and cursor cleanup tested with driver mocks. |
+| 12 | Complete | Chunked array DML, global row offsets, atomic rollback, opt-in partial success, fatal errors and commit loss tested offline. Combined suite 83 passed. Ruff and strict mypy clean. |
 
-Next planned task is TASK-10, Result Mapping.
+Next planned task is TASK-13, Streaming Query.
+
+Local environment maintenance: moved the Oracle Compose project, account and connection scripts, secret directory and test venv to `infra/oracle-local/`. Verified the same healthy container and volume, the Thin Mode query on FREEPDB1, 63 unit tests, Ruff and strict mypy.

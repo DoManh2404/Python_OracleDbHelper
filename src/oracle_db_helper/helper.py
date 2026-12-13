@@ -2,15 +2,27 @@
 
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from itertools import chain
 from math import isfinite
 from threading import Lock
 from time import monotonic
 
+import oracledb
+
+from . import dml
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER
-from .errors import ConfigurationError, LifecycleError, OracleDbHelperError
+from .errors import (
+    CommitOutcomeUnknownError,
+    ConfigurationError,
+    LifecycleError,
+    OracleDbHelperError,
+    TransactionError,
+)
 from .pool import NativePool
 from .session import Session
+from .sql import named_binds, require_statement
+from .types import DmlResult
 
 
 class OracleDbHelper:
@@ -69,8 +81,7 @@ class OracleDbHelper:
             raise
 
     @contextmanager
-    def session(self, alias: str | None = None) -> Iterator[Session]:
-        """Borrow one connection for read operations on its owning thread."""
+    def _borrow(self, alias: str | None) -> Iterator[oracledb.Connection]:
         key = self._resolve(alias)
         with self._lock:
             if self._closed or key in self._disabled:
@@ -81,11 +92,68 @@ class OracleDbHelper:
             with self._lock:
                 if self._closed or key in self._disabled:
                     raise LifecycleError("Database alias closed during acquire")
+            yield conn
+
+    @contextmanager
+    def session(self, alias: str | None = None) -> Iterator[Session]:
+        """Borrow one connection for read operations on its owning thread."""
+        with self._borrow(alias) as conn:
             session = Session(conn)
             try:
                 yield session
             finally:
                 session._invalidate()
+
+    @contextmanager
+    def _write(self, alias: str | None) -> Iterator[oracledb.Connection]:
+        with self._borrow(alias) as conn:
+            # On operation failure the pool rolls back pending work or drops the handle.
+            yield conn
+            try:
+                conn.commit()
+            except oracledb.Error as exc:
+                detail = exc.args[0] if exc.args else None
+                if getattr(detail, "code", None) == 2091:
+                    raise TransactionError(
+                        "Oracle reported that the transaction rolled back"
+                    ) from exc
+                raise CommitOutcomeUnknownError("Oracle commit was not confirmed") from exc
+
+    def execute(
+        self, sql: str, binds: Mapping[str, object] | None = None, *, alias: str | None = None
+    ) -> DmlResult:
+        """Execute one independent DML statement and commit before returning its result."""
+        require_statement(sql, dml.DML_VERBS)
+        parameters = named_binds(binds) if binds is not None else {}
+        with self._write(alias) as conn:
+            return dml.execute(conn, sql, parameters)
+
+    def execute_many(
+        self,
+        sql: str,
+        rows: Iterable[Mapping[str, object]],
+        batch_size: int = 1000,
+        *,
+        alias: str | None = None,
+        allow_partial: bool = False,
+    ) -> DmlResult:
+        """Write a batch with one commit. Partial row success requires explicit opt-in."""
+        require_statement(sql, dml.DML_VERBS)
+        if type(batch_size) is not int or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        if type(allow_partial) is not bool:
+            raise ValueError("allow_partial must be boolean")
+        key = self._resolve(alias)
+        with self._lock:
+            if self._closed or key in self._disabled:
+                raise LifecycleError("Database alias is closing or closed")
+        iterator = iter(rows)
+        try:
+            first = next(iterator)
+        except StopIteration:
+            return DmlResult(0)
+        with self._write(key) as conn:
+            return dml.execute_many(conn, sql, chain((first,), iterator), batch_size, allow_partial)
 
     def close_alias(self, alias: str, timeout: float = 30.0) -> None:
         """Disable one alias and drain its pool within the supplied wait budget."""

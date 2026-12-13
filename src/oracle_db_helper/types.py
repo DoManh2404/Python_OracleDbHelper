@@ -21,3 +21,26 @@ class QueryResult:
 
     columns: tuple[Column, ...]
     rows: tuple[Row, ...]
+
+    def as_dicts(self) -> tuple[dict[str, object], ...]:
+        """Map rows by exact column name, requiring unique projection labels."""
+        names = tuple(column.name for column in self.columns)
+        if len(names) != len(set(names)):
+            raise ValueError("Dictionary rows require unique column names; use SQL aliases")
+        return tuple(dict(zip(names, row, strict=True)) for row in self.rows)
+
+
+@dataclass(frozen=True, slots=True)
+class BatchRowError:
+    """Zero-based input index and Oracle code for one rejected row."""
+
+    index: int
+    code: int
+
+
+@dataclass(frozen=True, slots=True)
+class DmlResult:
+    """Affected row count and row errors from opt-in partial batch execution."""
+
+    rowcount: int
+    errors: tuple[BatchRowError, ...] = ()

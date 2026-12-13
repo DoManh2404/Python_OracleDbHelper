@@ -105,3 +105,50 @@ def test_query_rejects_live_oracle_handle(database: tuple[OracleDbHelper, Mock, 
         session.query_scalar("select payload from t")
     cursor.close.assert_called_once()
     pool.release.assert_called_once()
+
+
+def test_mapped_numbers_and_dates(database: tuple[OracleDbHelper, Mock, Mock]) -> None:
+    from datetime import datetime, timezone
+    from decimal import Decimal
+
+    helper, _, cursor = database
+    number = Decimal("123456789012345678901234567890.00000001")
+    timestamp = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    names = ("MEASURE", "RecordedAt", "OPTIONAL")
+    cursor.description = [
+        SimpleNamespace(name=name, type_code=code)
+        for name, code in zip(
+            names,
+            (oracledb.DB_TYPE_NUMBER, oracledb.DB_TYPE_TIMESTAMP_TZ, oracledb.DB_TYPE_VARCHAR),
+            strict=True,
+        )
+    ]
+    cursor.fetchall.return_value = [(number, timestamp, None)]
+    with helper.session() as session:
+        result = session.query("select a, b, c from measurements")
+    assert result.as_dicts() == (dict(zip(names, (number, timestamp, None), strict=True)),)
+    cursor.arraysize = 50
+    handler = cursor.outputtypehandler
+    for scale, precision, expected in [(8, 38, Decimal), (0, 38, int), (-127, 0, Decimal)]:
+        handler(
+            cursor,
+            SimpleNamespace(type_code=oracledb.DB_TYPE_NUMBER, scale=scale, precision=precision),
+        )
+        cursor.var.assert_called_with(expected, arraysize=50)
+    assert handler(cursor, cursor.description[1]) is None
+    cursor.fetchall.return_value = []
+    with helper.session() as session:
+        assert session.query("select a, b, c from measurements").as_dicts() == ()
+
+
+def test_duplicate_dict_keys_rejected_even_when_empty(
+    database: tuple[OracleDbHelper, Mock, Mock],
+) -> None:
+    helper, _, cursor = database
+    with helper.session() as session:
+        for rows in ([], [(1, 2)]):
+            cursor.fetchall.return_value = rows
+            result = session.query("select a.id, b.id from a, b")
+            assert result.rows == tuple(rows)
+            with pytest.raises(ValueError, match="unique"):
+                result.as_dicts()

@@ -22,9 +22,9 @@
 - [x] TASK-07 — Native Connection Pool
 - [x] TASK-08 — Multiple Database
 - [x] TASK-09 — Query Executor
-- [ ] TASK-10 — Result Mapping
-- [ ] TASK-11 — DML Executor
-- [ ] TASK-12 — Batch Execution
+- [x] TASK-10 — Result Mapping
+- [x] TASK-11 — DML Executor
+- [x] TASK-12 — Batch Execution
 - [ ] TASK-13 — Streaming Query
 - [ ] TASK-14 — Transaction Manager
 - [ ] TASK-15 — Transaction Integration

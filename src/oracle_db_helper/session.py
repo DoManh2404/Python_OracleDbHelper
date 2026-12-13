@@ -1,17 +1,22 @@
 """Thread-confined synchronous read operations on a borrowed Oracle connection."""
 
-import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from decimal import Decimal
 from threading import current_thread
 
 import oracledb
 
-from .errors import BindError, ExecutionError, NoDataError, SessionClosedError, ThreadOwnershipError
+from .errors import ExecutionError, NoDataError, SessionClosedError, ThreadOwnershipError
+from .sql import named_binds, operation_cursor, require_statement
 from .types import Column, QueryResult, Row
 
-# Recognize the first SQL keyword after Oracle comments. Application SQL is trusted.
-_QUERY_START = re.compile(r"(?>\s+|--[^\r\n]*|/\*.*?\*/)*(?:select|with)\b", re.I | re.S)
+
+def _number_type(cursor: oracledb.Cursor, metadata: oracledb.FetchInfo) -> oracledb.Var | None:
+    if metadata.type_code is oracledb.DB_TYPE_NUMBER:
+        target = int if metadata.scale == 0 and (metadata.precision or 0) > 0 else Decimal
+        return cursor.var(target, arraysize=cursor.arraysize)
+    return None
 
 
 def _detached(row: Row) -> Row:
@@ -38,35 +43,14 @@ class Session:
             raise SessionClosedError("Session has ended")
         if current_thread() is not self._owner:
             raise ThreadOwnershipError("Session belongs to another thread")
-        if not isinstance(sql, str) or not _QUERY_START.match(sql):
-            raise ExecutionError("A SELECT statement is required")
-        if binds is not None and (
-            not isinstance(binds, Mapping)
-            or any(not isinstance(k, str) or not k.strip() or k.startswith(":") for k in binds)
-        ):
-            raise BindError("Use a mapping with nonblank bind names without leading colons")
-        cursor = None
-        failure: BaseException | None = None
-        try:
-            try:
-                cursor = self._conn.cursor()
-                cursor.execute(sql, dict(binds) if binds is not None else {})
-                if cursor.description is None:
-                    raise ExecutionError("Statement did not produce a result set")
-                yield cursor
-            except oracledb.Error as exc:
-                raise ExecutionError("Oracle query execution or fetch failed") from exc
-        except BaseException as exc:
-            failure = exc
-            raise
-        finally:
-            if cursor is not None:
-                try:
-                    cursor.close()
-                except oracledb.Error as exc:
-                    if failure is None:
-                        raise ExecutionError("Oracle query cursor cleanup failed") from exc
-                    failure.add_note("Oracle query cursor cleanup also failed")
+        require_statement(sql, ("SELECT", "WITH"))
+        parameters = named_binds(binds) if binds is not None else {}
+        with operation_cursor(self._conn) as cursor:
+            cursor.outputtypehandler = _number_type
+            cursor.execute(sql, parameters)
+            if cursor.description is None:
+                raise ExecutionError("Statement did not produce a result set")
+            yield cursor
 
     def query(self, sql: str, binds: Mapping[str, object] | None = None) -> QueryResult:
         """Fetch every row, retaining column order and duplicate column names."""
