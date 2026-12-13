@@ -19,7 +19,7 @@ from .errors import (
 )
 from .helper import OracleDbHelper
 from .session import RowStream, Session, Transaction
-from .types import BatchRowError, Column, DmlResult, QueryResult
+from .types import BatchRowError, CallResult, Column, DmlResult, InOut, Out, QueryResult, TypedIn
 
 __all__ = [
     "BatchError",
@@ -29,6 +29,10 @@ __all__ = [
     "DmlResult",
     "TransactionError",
     "Column",
+    "CallResult",
+    "TypedIn",
+    "Out",
+    "InOut",
     "ConfigurationError",
     "ConnectionError",
     "DriverConfig",

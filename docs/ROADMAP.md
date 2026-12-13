@@ -28,9 +28,9 @@
 - [x] TASK-13 — Streaming Query
 - [x] TASK-14 — Transaction Manager
 - [x] TASK-15 — Transaction Integration
-- [ ] TASK-16 — Savepoints
-- [ ] TASK-17 — Stored Procedure
-- [ ] TASK-18 — Oracle Function
+- [x] TASK-16 — Savepoints
+- [x] TASK-17 — Stored Procedure
+- [x] TASK-18 — Oracle Function
 - [ ] TASK-19 — REF CURSOR
 - [ ] TASK-20 — Oracle Types & Returning
 - [ ] TASK-21 — Exception Handling
@@ -45,4 +45,4 @@
 - [ ] TASK-30 — Packaging & Release
 
 
-The checklist records delivered work. Later milestone scopes, including savepoints, require reconciliation with the approved v1 contract before implementation.
+The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.

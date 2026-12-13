@@ -15,7 +15,7 @@ This document records the TASK-02 design. PROGRESS.md identifies the implemented
 | call_procedure(name, binds) | Transaction-only call with named OUT and IN OUT values. |
 | call_function(name, return_type, binds) | Typed return value and separate named outputs. |
 
-All operations share the enclosing session's connection. Successful transaction exit commits once. Errors escaping the scope roll back. Driver execution/fetch errors invalidate a transaction even when caught inside the scope. Failed rollback discards the connection. Ambiguous commit raises CommitOutcomeUnknownError. Read scopes close streams and clean up before release. DDL and self-committing PL/SQL can exceed this atomicity guarantee. Nested transactions, savepoints and distributed commit need separate approval.
+All operations share the enclosing session's connection. Successful transaction exit commits once. Errors escaping the scope roll back. Driver execution/fetch errors invalidate a transaction even when caught inside the scope. Failed rollback discards the connection. Ambiguous commit raises CommitOutcomeUnknownError. Read scopes close streams and clean up before release. DDL and self-committing PL/SQL can exceed this atomicity guarantee. The savepoint API is specified below. Nested shared transactions and distributed commit are outside this contract.
 
 Named binds use keys without the colon. Out, InOut and TypedIn describe direction, type and size when required. Keep NULL distinct from missing rows, preserve NUMBER precision with int/Decimal, distinguish timestamp semantics, materialize bounded LOBs and release each REF CURSOR with its session. Business result codes remain separate from rowcount and function return values.
 
@@ -91,3 +91,33 @@ with helper.transaction("mes") as tx:
 Pass tx into collaborating functions. Its queries, streams, DML and atomic batch calls share one connection. All cursors close before the outer scope commits. Operations run on the borrowing thread. Independent helper methods still own separate scopes. A caught driver execution/fetch error or failed write operation leaves the transaction rollback-only. Subsequent operations and successful-looking scope exit raise TransactionError with the initial failure as the cause. Catching NoDataError for a valid empty SELECT permits the transaction to continue.
 
 An exception escaping the scope skips commit. Pool cleanup rolls back pending work before release, drops a connection if rollback fails and preserves the original exception. Commit confirmation and ambiguity follow the independent write rules above. Transaction batch execution always uses the atomic policy.
+
+## Implemented in TASK-16 through TASK-18
+
+Within an active transaction, `tx.savepoint(name)` issues SAVEPOINT and `tx.rollback_to(name)` issues ROLLBACK TO SAVEPOINT on the same connection. A successful partial rollback leaves the outer transaction open. Reusing a name moves its mark. Rolling back retains the target mark and invalidates later ones. Oracle checks whether a mark exists. A rollback-only transaction still requires full rollback. Opening another helper.transaction() inside a scope uses an independent lease and commit boundary; pass the original tx to collaborate on the same work. Oracle DDL implicitly commits; a routine's internal COMMIT or autonomous work can likewise escape the outer rollback guarantee. [Oracle transaction processing](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/transaction-processing-and-control.html)
+
+`tx.call_procedure(name, binds=None)` and `tx.call_function(name, return_type, binds=None)` execute once on the transaction connection. Both may change data. Use unquoted identifiers starting with an ASCII letter and continuing with ASCII letters, digits, underscore, dollar or hash (up to 128 characters per component, subject to the database's own limits). Routine names accept one to three components, for example MES.PKG_TEST.SCORE. Savepoints and formal parameter names each accept one component. Formal parameter names must be unique ignoring case. Choose trusted routine names in the application.
+
+| Argument | Contract |
+|---|---|
+| Plain scalar or None | Named IN argument. An omitted key lets Oracle apply any formal default. |
+| TypedIn(value, type) | Bind IN explicitly, including typed NULL for overloaded routines. |
+| Out(type, size=None) | Allocate a driver variable. Supply a positive size for text or bytes. |
+| InOut(value, type, size=None) | Initialize the driver variable before the call and read its final value afterward. The initial text/raw value must fit the declared capacity. |
+| CallResult | value holds the function return or None for procedures. outputs holds OUT/IN OUT values keyed by the caller's original spelling. The input mapping remains unchanged. |
+
+Supported scalar declarations include Python str, bytes, int, float, Decimal, bool, date, datetime and timedelta, and corresponding scalar Oracle types supported by the driver. Oracle NUMBER declarations use Decimal. Use explicit Oracle timestamp types for timezone-sensitive signatures. Text/RAW OUT sizes follow cursor.var conventions. Function return types use the native callfunc return buffer. REF CURSOR and complex object/LOB handling are separate milestones.
+
+```python
+with helper.transaction("mes") as tx:
+    tx.savepoint("before_check")
+    status = tx.call_procedure("PKG_TEST.CHECK_RUN", {
+        "P_RUN_ID": run_id,
+        "P_STATUS": Out(str, 16),
+    }).outputs["P_STATUS"]
+    if status == "RECHECK":
+        tx.rollback_to("before_check")
+    score = tx.call_function("PKG_TEST.SCORE", Decimal, {"P_RUN_ID": run_id}).value
+```
+
+A caught driver error during either call marks the transaction rollback-only. The helper closes its cursor before returning and never retries the call.

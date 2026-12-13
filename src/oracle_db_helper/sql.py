@@ -49,3 +49,15 @@ def operation_cursor(conn: oracledb.Connection) -> Iterator[oracledb.Cursor]:
                 if failure is None:
                     raise ExecutionError("Oracle cursor cleanup failed") from exc
                 failure.add_note("Oracle cursor cleanup also failed")
+
+
+def oracle_identifier(name: str, *, max_parts: int = 1) -> str:
+    """Validate simple, unquoted ASCII Oracle identifiers before SQL construction."""
+    if not isinstance(name, str):
+        raise BindError("Expected an Oracle identifier")
+    parts = name.split(".")
+    if len(parts) > max_parts or any(
+        re.fullmatch(r"[A-Za-z][A-Za-z0-9_$#]{0,127}", part) is None for part in parts
+    ):
+        raise BindError("Invalid unquoted Oracle identifier")
+    return name

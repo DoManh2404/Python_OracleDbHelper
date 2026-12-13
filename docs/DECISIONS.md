@@ -17,3 +17,5 @@
 - TASK-13 uses fetchmany with per-cursor arraysize and prefetchrows. Read sessions and transactions track open streams and reclaim them at scope exit. A one-shot helper iterator owns its own session context.
 - TASK-14 reuses the existing write and pool lifecycle for commit, ambiguity, rollback and drop. A transaction retains its first operation failure even if the application catches it.
 - TASK-15 uses a Transaction subtype of Session. Reads and writes share the borrowed connection and lower-level statement executors. Independent helper writes retain their original commit boundary.
+- TASK-16 adds explicit Oracle savepoint statements on the active transaction. Oracle owns the marks and their lifetime. A savepoint is for partial rollback during a healthy transaction; it cannot clear an earlier rollback-only failure.
+- TASK-17/18 use driver-native named arguments, scalar bind variables and an explicit function return type. The transaction owns the cursor and commit boundary for both procedures and functions. Character and raw OUT/IN OUT binds require a positive capacity. Routine and formal identifiers are validated before invoking PL/SQL.

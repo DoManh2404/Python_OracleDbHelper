@@ -8,7 +8,7 @@ from types import TracebackType
 
 import oracledb
 
-from . import dml
+from . import dml, routines
 from .errors import (
     ExecutionError,
     NoDataError,
@@ -16,8 +16,8 @@ from .errors import (
     ThreadOwnershipError,
     TransactionError,
 )
-from .sql import named_binds, operation_cursor, require_statement
-from .types import Column, DmlResult, QueryResult, Row
+from .sql import named_binds, operation_cursor, oracle_identifier, require_statement
+from .types import BindType, CallResult, Column, DmlResult, QueryResult, Row
 
 
 def _number_type(cursor: oracledb.Cursor, metadata: oracledb.FetchInfo) -> oracledb.Var | None:
@@ -224,3 +224,31 @@ class Transaction(Session):
             require_statement(sql, dml.DML_VERBS)
             dml.validate_batch_size(batch_size)
             return dml.execute_many(conn, sql, rows, batch_size, allow_partial=False)
+
+    def savepoint(self, name: str) -> None:
+        """Mark the current position in this transaction without committing."""
+        with self._operation() as conn:
+            mark = oracle_identifier(name)
+            with operation_cursor(conn) as cursor:
+                cursor.execute(f"SAVEPOINT {mark}")
+
+    def rollback_to(self, name: str) -> None:
+        """Undo work after an Oracle savepoint while keeping the transaction open."""
+        with self._operation() as conn:
+            mark = oracle_identifier(name)
+            with operation_cursor(conn) as cursor:
+                cursor.execute(f"ROLLBACK TO SAVEPOINT {mark}")
+
+    def call_procedure(self, name: str, binds: Mapping[str, object] | None = None) -> CallResult:
+        """Call a standalone or packaged procedure on the transaction connection."""
+        with self._operation() as conn, operation_cursor(conn) as cursor:
+            return routines.call(cursor, name, binds)
+
+    def call_function(
+        self, name: str, return_type: BindType, binds: Mapping[str, object] | None = None
+    ) -> CallResult:
+        """Call a function with an explicit scalar return type in this transaction."""
+        with self._operation() as conn:
+            result_type = routines.scalar_type(return_type)
+            with operation_cursor(conn) as cursor:
+                return routines.call(cursor, name, binds, return_type=result_type)

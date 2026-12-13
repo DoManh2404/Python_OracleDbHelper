@@ -18,7 +18,10 @@
 | 13 | Complete | On-demand fetchmany, bounded buffers, metadata, early close, exhaustion, abandoned streams and exception cleanup tested offline. |
 | 14 | Complete | Single lease, commit ordering, rollback-only state, rollback failure and ambiguous commit tested with driver mocks. |
 | 15 | Complete | Query, streaming, DML and atomic batch share one transaction connection. Wrong-thread and expired handle access tested. Full suite 98 passed; Ruff and strict mypy clean. |
+| 16 | Complete | Explicit savepoint/partial rollback statements on one lease, nested scope independence, invalid names and rollback-only behavior tested offline. |
+| 17 | Complete | Named scalar IN/OUT/IN OUT and typed NULL, package identifiers, sizes, failure and cleanup tested using mocked Oracle cursors. |
+| 18 | Complete | Explicit typed function results, SQL NULL, simultaneous named OUT values, thread/scope ownership and no retry. Combined suite 127 passed, Ruff and strict mypy clean. |
 
-Next planned task is TASK-16, Savepoints.
+Next planned task is TASK-19, REF CURSOR.
 
 Local environment maintenance: moved the Oracle Compose project, account and connection scripts, secret directory and test venv to `infra/oracle-local/`. Verified the same healthy container and volume, the Thin Mode query on FREEPDB1, 63 unit tests, Ruff and strict mypy.

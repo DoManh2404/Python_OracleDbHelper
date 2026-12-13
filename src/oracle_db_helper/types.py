@@ -1,6 +1,6 @@
 """Ordered query results for the synchronous read API."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import oracledb
 
@@ -44,3 +44,39 @@ class DmlResult:
 
     rowcount: int
     errors: tuple[BatchRowError, ...] = ()
+
+
+type BindType = type | oracledb.DbType
+
+
+@dataclass(frozen=True, slots=True)
+class TypedIn:
+    """An IN value with an explicit driver bind type, including typed NULL."""
+
+    value: object = field(repr=False)
+    type: BindType
+
+
+@dataclass(frozen=True, slots=True)
+class Out:
+    """An OUT bind with an explicit capacity for character or raw values."""
+
+    type: BindType
+    size: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InOut:
+    """An IN OUT bind initialized with the supplied value."""
+
+    value: object = field(repr=False)
+    type: BindType
+    size: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CallResult:
+    """Function return value and caller-named OUT and IN OUT values."""
+
+    value: object = field(repr=False)
+    outputs: dict[str, object] = field(repr=False)
