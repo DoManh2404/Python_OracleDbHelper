@@ -33,7 +33,27 @@
 | 28 | Complete | Pool of two, 144 reads across 1/2/4 threads, zero failures, timeout and recovery confirmed. See RELEASE.md for timings. |
 | 29 | Complete | Basic and station examples ran on the local schema. FastAPI readiness and lifespan passed an isolated smoke test. |
 | 30 | Complete locally | Internal 0.1.0 wheel/sdist, offline installation and build workflow. Hosted CI and factory acceptance are pending. |
+| 31 | Complete | Application-owned transaction scopes, confirmed-commit cleanup error and thread ownership checks. |
 
-Roadmap ends at TASK-30. See [release validation and deployment gates](RELEASE.md).
+See [release validation and deployment gates](RELEASE.md).
+
+## Post-roadmap review · 2026-12-14
+
+Offline review against the revised AGENTS.md. Pytest passed 155 cases and skipped five opt-in Oracle tests. Branch-aware coverage was 94%. Ruff and strict mypy passed. Both archives matched the package source and six wheelhouse checksums passed.
+
+Findings from mocked driver checks, subsequently addressed in TASK-31:
+
+- Independent helper writes commit separately even inside an outer transaction. TASK-11/12 compatibility conflicts with the new application-owned commit rule.
+- A release failure after confirmed commit surfaces as generic ConnectionError. Replaying that write could duplicate data.
+- A transaction context exited on another thread can commit despite the session ownership rule.
+
+The existing integration rollback case raises an application exception. Verification of a failed second SQL write followed by a read on a separate physical connection remains pending. No live database was used for this review.
 
 Local environment maintenance: moved the Oracle Compose project, account and connection scripts, secret directory and test venv to `infra/oracle-local/`. Verified the same healthy container and volume, the Thin Mode query on FREEPDB1, 63 unit tests, Ruff and strict mypy.
+
+## TASK-31 · Transaction Ownership & Reliability Hardening
+
+- Coverage run with pytest passed 159 offline tests and skipped seven opt-in tests. Branch-aware coverage reached 94%. Ruff, strict mypy (25 files) and git diff --check passed.
+- All seven integration cases passed on local FREEPDB1, Oracle Free 23.26.3.0.0 with python-oracledb 26.2.0 Thin. With distinct writer and observer SIDs, the second insert failed with ORA-00001. The observer found zero rows after rollback. An application exception also rolled back the accepted part of a partial batch.
+- Mocked tests verified cleanup failure after a successful commit, wrong-thread exit with an open stream, nested alias routing and rejection of writes outside transaction scopes.
+- Existing TASK-30 distribution files predate these changes. Use the edited checkout for TASK-31 validation.

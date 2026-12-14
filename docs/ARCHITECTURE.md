@@ -21,6 +21,8 @@ Applications own the helper lifecycle. One process uses one python-oracledb mode
 
 On open, reclaim pools already created if a later alias fails. Acquire with bounded wait, set session defaults and disable autocommit. Release after closing cursors and resolving the transaction. Drop connections after failed cleanup. Packages carrying session state require an explicit reset policy. Shutdown blocks new borrowing, drains active sessions to a deadline and allows a later close attempt.
 
+Applications select the commit boundary by opening a transaction. Helper DML delegates to the innermost matching scope on the calling thread and fails if the current scope belongs to another alias. A confirmed commit followed by cleanup failure raises PostCommitCleanupError. An unconfirmed commit requires reconciliation.
+
 Only acquire before application SQL is eligible for bounded transient retry. Preserve an unknown commit outcome for reconciliation by the MES run ID. Log alias, operation, correlation ID, duration, stage and sanitized error code. Separate pool wait time from execution time. Applications supply credentials, transport configuration and logger handlers.
 
 Test lifecycle failures, result shapes, thread ownership and retries offline. Use dedicated Oracle environments for driver behavior, batch atomicity, package signatures, timeout and commit failure scenarios. Thin and Thick integration suites run in separate processes. Implementation status is tracked in PROGRESS.md.

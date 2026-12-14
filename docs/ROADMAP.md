@@ -43,6 +43,7 @@
 - [x] TASK-28 — Concurrency & Reliability
 - [x] TASK-29 — Documentation & Examples
 - [x] TASK-30 — Packaging & Release
+- [x] TASK-31 — Transaction Ownership & Reliability Hardening
 
 
 The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.

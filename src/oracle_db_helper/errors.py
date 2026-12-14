@@ -73,6 +73,10 @@ class TransactionError(OracleDbHelperError):
     """The transaction failed to complete successfully."""
 
 
+class PostCommitCleanupError(OracleDbHelperError):
+    """Commit succeeded but connection cleanup failed. Do not replay the write."""
+
+
 class CommitOutcomeUnknownError(TransactionError):
     """Commit confirmation was lost; reconcile before issuing further writes."""
 

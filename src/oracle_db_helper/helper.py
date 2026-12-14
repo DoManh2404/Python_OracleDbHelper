@@ -2,14 +2,12 @@
 
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from itertools import chain
 from math import isfinite
-from threading import Lock
+from threading import Lock, local
 from time import monotonic
 
 import oracledb
 
-from . import dml
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER
 from .errors import (
@@ -19,15 +17,20 @@ from .errors import (
     LifecycleError,
     OracleDbHelperError,
     PoolTimeoutError,
+    PostCommitCleanupError,
     TransactionError,
     UnusableConnectionError,
     driver_code,
 )
 from .pool import NativePool
 from .session import RowStream, Session, Transaction
-from .sql import named_binds, require_statement
 from .telemetry import timed
 from .types import DmlResult, HealthStatus, PoolStats
+
+
+class _ThreadTransactions(local):
+    def __init__(self) -> None:
+        self.stack: list[tuple[str, Transaction]] = []
 
 
 class OracleDbHelper:
@@ -52,6 +55,7 @@ class OracleDbHelper:
             self._pools[alias] = NativePool(config, driver)
         if not self._pools:
             raise ConfigurationError("Configure at least one database")
+        self._transactions = _ThreadTransactions()
         self._lock = Lock()
         self._closed = False
         self._disabled: set[str] = set()
@@ -141,36 +145,51 @@ class OracleDbHelper:
                 slow_ms=cfg.slow_operation_ms,
                 allowed_routines=cfg.allowed_routines,
             )
-            with transaction._scope():
-                yield transaction
+            stack = self._transactions.stack
+            stack.append((key, transaction))
+            try:
+                with transaction._scope():
+                    yield transaction
+            finally:
+                stack.pop()
             transaction._check_committable()
 
     @contextmanager
     def _write(self, alias: str | None) -> Iterator[oracledb.Connection]:
-        with self._borrow(alias) as conn:
-            # On operation failure the pool rolls back pending work or drops the handle.
-            yield conn
-            try:
+        committed = False
+        try:
+            with self._borrow(alias) as conn:
+                yield conn
                 key = self._resolve(alias)
-                with timed(key, "commit", self._configs[key].slow_operation_ms):
-                    conn.commit()
-            except oracledb.Error as exc:
-                if driver_code(exc) == "ORA-02091":
-                    raise TransactionError(
-                        "Oracle reported that the transaction rolled back"
-                    ) from exc
-                raise CommitOutcomeUnknownError("Oracle commit was not confirmed") from exc
+                try:
+                    with timed(key, "commit", self._configs[key].slow_operation_ms):
+                        conn.commit()
+                        committed = True
+                except oracledb.Error as exc:
+                    if driver_code(exc) == "ORA-02091":
+                        raise TransactionError(
+                            "Oracle reported that the transaction rolled back"
+                        ) from exc
+                    raise CommitOutcomeUnknownError("Oracle commit was not confirmed") from exc
+        except ConnectionError as exc:
+            if committed:
+                raise PostCommitCleanupError(
+                    "Commit succeeded but connection cleanup failed. Do not replay the write."
+                ) from exc
+            raise
+
+    def _active_transaction(self, alias: str | None) -> Transaction:
+        key = self._resolve(alias)
+        stack = self._transactions.stack
+        if not stack or stack[-1][0] != key:
+            raise TransactionError("Write requires an active transaction() for this alias")
+        return stack[-1][1]
 
     def execute(
         self, sql: str, binds: Mapping[str, object] | None = None, *, alias: str | None = None
     ) -> DmlResult:
-        """Execute one independent DML statement and commit before returning its result."""
-        require_statement(sql, dml.DML_VERBS)
-        parameters = named_binds(binds) if binds is not None else {}
-        key = self._resolve(alias)
-        cfg = self._configs[key]
-        with self._write(key) as conn, timed(key, "execute", cfg.slow_operation_ms):
-            return dml.execute(conn, sql, parameters, cfg.max_lob_size)
+        """Delegate DML to the active transaction on this thread and alias."""
+        return self._active_transaction(alias).execute(sql, binds)
 
     def execute_many(
         self,
@@ -181,25 +200,10 @@ class OracleDbHelper:
         alias: str | None = None,
         allow_partial: bool = False,
     ) -> DmlResult:
-        """Write a batch with one commit. Partial row success requires explicit opt-in."""
-        require_statement(sql, dml.DML_VERBS)
-        dml.validate_batch_size(batch_size)
-        if type(allow_partial) is not bool:
-            raise ValueError("allow_partial must be boolean")
-        key = self._resolve(alias)
-        with self._lock:
-            if self._closed or key in self._disabled:
-                raise LifecycleError("Database alias is closing or closed")
-        iterator = iter(rows)
-        try:
-            first = next(iterator)
-        except StopIteration:
-            return DmlResult(0)
-        with (
-            self._write(key) as conn,
-            timed(key, "execute_many", self._configs[key].slow_operation_ms),
-        ):
-            return dml.execute_many(conn, sql, chain((first,), iterator), batch_size, allow_partial)
+        """Delegate batch DML to the active transaction without committing."""
+        return self._active_transaction(alias).execute_many(
+            sql, rows, batch_size, allow_partial=allow_partial
+        )
 
     def pool_stats(self, alias: str | None = None) -> PoolStats:
         """Return native pool counters without performing database I/O."""

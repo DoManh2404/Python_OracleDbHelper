@@ -12,6 +12,7 @@ from oracle_db_helper import (
     ExecutionError,
     OracleConfig,
     OracleDbHelper,
+    PostCommitCleanupError,
     SessionClosedError,
     ThreadOwnershipError,
     TransactionError,
@@ -224,3 +225,72 @@ def test_empty_stream_and_caught_lookup_miss(db: tuple[OracleDbHelper, Mock, Moc
             tx.scalar(SQL)
         tx.execute(DML, {"id": 1})
     conn.commit.assert_called_once()
+
+
+def test_helper_requires_application_scope(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, conn, _ = db
+    with pytest.raises(TransactionError):
+        helper.execute(DML)
+    with pytest.raises(TransactionError):
+        helper.execute_many(DML, [])
+    pool.acquire.assert_not_called()
+    with helper.transaction(), ThreadPoolExecutor(1) as executor:
+        with pytest.raises(TransactionError):
+            executor.submit(helper.execute, DML).result()
+        helper.execute(DML, {"id": 1})
+        conn.commit.assert_not_called()
+    with pytest.raises(TransactionError):
+        helper.execute(DML)
+    pool.acquire.assert_called_once()
+
+
+def test_wrong_thread_exit_aborts_scope(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, conn, cur = db
+    conn.transaction_in_progress = True
+    scope = helper.transaction()
+    tx = scope.__enter__()
+    tx.execute(DML, {"id": 2})
+    tx.stream(SQL, {"id": 2})
+    with ThreadPoolExecutor(1) as executor, pytest.raises(ThreadOwnershipError):
+        executor.submit(scope.__exit__, None, None, None).result()
+    conn.commit.assert_not_called()
+    conn.rollback.assert_called_once()
+    assert cur.close.call_count == 2
+    pool.release.assert_called_once()
+    with pytest.raises(TransactionError):
+        helper.execute(DML)
+
+
+def test_confirmed_commit_cleanup_failure(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, conn, cur = db
+    failure = oracledb.Error()
+    pool.release.side_effect = failure
+    with pytest.raises(PostCommitCleanupError) as caught, helper.transaction() as tx:
+        tx.execute(DML, {"id": 3})
+    assert caught.value.__cause__ is not None
+    assert caught.value.__cause__.__cause__ is failure
+    conn.commit.assert_called_once()
+    cur.execute.assert_called_once()
+    pool.drop.assert_called_once_with(conn)
+
+
+def test_helper_write_follows_innermost_alias_only() -> None:
+    config = OracleConfig(user="app", password="fixture", dsn="local")
+    first, second = Mock(), Mock()
+    with (
+        patch.object(oracledb, "enable_thin_mode"),
+        patch.object(oracledb, "create_pool", side_effect=[first, second]),
+    ):
+        helper = OracleDbHelper({"first": config, "second": config})
+        with helper.transaction("first"):
+            with helper.transaction("second"):
+                with pytest.raises(TransactionError):
+                    helper.execute(DML, alias="first")
+                helper.execute(DML, {"id": 1}, alias="second")
+            helper.execute(DML, {"id": 2}, alias="first")
+        helper.close()
+    for pool, value in ((first, 2), (second, 1)):
+        pool.acquire.assert_called_once()
+        conn = pool.acquire.return_value
+        conn.cursor.return_value.execute.assert_called_once_with(DML, {"id": value})
+        conn.commit.assert_called_once()

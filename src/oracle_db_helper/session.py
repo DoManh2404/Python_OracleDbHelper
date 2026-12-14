@@ -58,9 +58,10 @@ class Session:
             with ExitStack() as cleanup:
                 try:
                     yield
+                    self._connection()
                 finally:
                     for stream in tuple(self._streams):
-                        cleanup.push(stream)
+                        cleanup.push(stream._finish)
         finally:
             self._conn = None
 
@@ -162,8 +163,18 @@ class RowStream(Iterator[Row]):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        if self._cursor is not None:
+            self._session._connection()
+        self._finish(typ, error, traceback)
+
+    def _finish(
+        self,
+        typ: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         try:
-            self.close()
+            self._close_cursor()
         except Exception as cleanup:
             if error is None:
                 raise
@@ -173,6 +184,10 @@ class RowStream(Iterator[Row]):
         """Close the cursor and discard buffered rows; repeated closes are safe."""
         if self._cursor is not None:
             self._session._connection()
+            self._close_cursor()
+
+    def _close_cursor(self) -> None:
+        if self._cursor is not None:
             self._session._streams.discard(self)
             self._cursor = None
             self._buffer = iter(())
@@ -248,14 +263,21 @@ class Transaction(Session):
                 )
 
     def execute_many(
-        self, sql: str, rows: Iterable[Mapping[str, object]], batch_size: int = 1000
+        self,
+        sql: str,
+        rows: Iterable[Mapping[str, object]],
+        batch_size: int = 1000,
+        *,
+        allow_partial: bool = False,
     ) -> DmlResult:
-        """Execute all chunks atomically on this transaction's connection."""
+        """Collect row errors only on explicit opt-in. The scope owns the commit."""
         with self._operation() as conn:
             require_statement(sql, dml.DML_VERBS)
             dml.validate_batch_size(batch_size)
+            if type(allow_partial) is not bool:
+                raise ValueError("allow_partial must be boolean")
             with timed(self._alias, "execute_many", self._slow_ms):
-                return dml.execute_many(conn, sql, rows, batch_size, allow_partial=False)
+                return dml.execute_many(conn, sql, rows, batch_size, allow_partial=allow_partial)
 
     def savepoint(self, name: str) -> None:
         """Mark the current position in this transaction without committing."""

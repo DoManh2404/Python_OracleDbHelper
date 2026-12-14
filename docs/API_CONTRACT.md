@@ -10,8 +10,8 @@ Use OracleDbHelper for process-level pool ownership. Use a Session for reads and
 | query(sql, binds) | One SELECT, ordered column metadata and rows of tuples, including duplicate column names. |
 | scalar(sql, binds) | First column of first row. No row raises NoDataError. SQL NULL returns None. |
 | stream(sql, binds, fetch_size) | Context-managed, batched iterator bound to the session. |
-| execute(sql, binds) | On the helper, independently committed DML. On a transaction, commit at scope exit. Returns rowcount and optional single-row RETURNING outputs. |
-| execute_many(sql, rows, batch_size) | Atomic across chunks, empty input returns zero. |
+| execute(sql, binds) | Requires an active transaction. Commit occurs on successful scope exit. Returns rowcount and optional single-row RETURNING outputs. |
+| execute_many(sql, rows, batch_size) | Atomic by default. Empty input returns zero. |
 | call_procedure(name, binds) | Transaction-only call with named OUT and IN OUT values. |
 | call_function(name, return_type, binds) | Typed return value and separate named outputs. |
 
@@ -68,9 +68,11 @@ This stage returns driver-converted scalar column values. A row containing a liv
 ## Implemented in TASK-10 through TASK-12
 
 - QueryResult.rows keeps tuples in projection order. QueryResult.as_dicts() returns a tuple of dictionaries preserving exact column labels and case. Duplicate labels raise ValueError even for an empty result. Use explicit SQL aliases to resolve them. SQL NULL remains None and datetime values retain the representation supplied by the driver. The query cursor requests int for a declared integral NUMBER (positive precision, zero scale) and Decimal for other NUMBER metadata. Binary floating-point types use the driver's normal mapping.
-- helper.execute(sql, binds=None, *, alias=None) owns one independent transaction for INSERT, UPDATE, DELETE or MERGE. It closes the cursor before commit and returns DmlResult.rowcount on success. A zero rowcount is valid. The read-only Session API continues to own query operations. Multi-operation transaction scopes and RETURNING bind types are later roadmap work.
-- helper.execute_many(sql, rows, batch_size=1000, *, alias=None, allow_partial=False) consumes an iterable of named mappings with matching keys. It holds one pool lease across chunks and commits once. Empty input returns DmlResult(0) without borrowing. Rowcount sums affected database rows, which may differ from the number of inputs.
-- By default, reported row failures raise BatchError and the scope rolls back pending work across chunks. BatchError.errors contains zero-based input indexes and Oracle error codes from the failing chunk. With allow_partial=True, reported row-level failures are collected, and all successful writes commit together at the end. DmlResult.errors contains those rejected indexes and codes. Iterator, binding, cursor and statement-level failures still abort the whole operation. A fatal batch error may have no row index.
+TASK-31 supersedes the original independent write behavior. Open a transaction explicitly, even for a single write. Prefer tx.execute and tx.execute_many. The helper methods retain their signatures and delegate to the innermost transaction of that helper on the current thread. Its alias must match the requested alias. Specify the alias on multi-database helpers. A missing or mismatched transaction raises TransactionError before SQL execution or batch iteration.
+
+- tx.execute(sql, binds=None) runs INSERT, UPDATE, DELETE or MERGE. It returns DmlResult with the affected row count, including zero.
+- tx.execute_many(sql, rows, batch_size=1000, *, allow_partial=False) consumes an iterable of named mappings with matching keys. Empty input returns DmlResult(0). All chunks use the transaction connection.
+- By default, reported row failures raise BatchError and the scope rolls back pending work across chunks. BatchError.errors contains zero-based input indexes and Oracle error codes from the failing chunk. With allow_partial=True, reported row-level failures are collected, and successful writes remain pending until the application exits the transaction successfully. DmlResult.errors contains those rejected indexes and codes. Iterator, binding, cursor and statement-level failures still abort the whole operation. A fatal batch error may have no row index.
 - A known Oracle transaction rollback at commit raises TransactionError. An unconfirmed commit raises CommitOutcomeUnknownError and discards the connection. Reconcile the business key before any subsequent write. The helper never retries DML.
 
 ## Implemented in TASK-13 through TASK-15
@@ -88,9 +90,9 @@ with helper.transaction("mes") as tx:
     count = tx.scalar("SELECT COUNT(*) FROM measurements WHERE run_id=:id", {"id": run_id})
 ```
 
-Pass tx into collaborating functions. Its queries, streams, DML and atomic batch calls share one connection. All cursors close before the outer scope commits. Operations run on the borrowing thread. Independent helper methods still own separate scopes. A caught driver execution/fetch error or failed write operation leaves the transaction rollback-only. Subsequent operations and successful-looking scope exit raise TransactionError with the initial failure as the cause. Catching NoDataError for a valid empty SELECT permits the transaction to continue.
+Pass tx into collaborating functions. Its queries, streams, DML and atomic batch calls share one connection. All cursors close before the outer scope commits. Operations run on the borrowing thread. Helper read sessions still own separate scopes. A caught driver execution/fetch error or failed write operation leaves the transaction rollback-only. Subsequent operations and successful-looking scope exit raise TransactionError with the initial failure as the cause. Catching NoDataError for a valid empty SELECT permits the transaction to continue.
 
-An exception escaping the scope skips commit. Pool cleanup rolls back pending work before release, drops a connection if rollback fails and preserves the original exception. Commit confirmation and ambiguity follow the independent write rules above. Transaction batch execution always uses the atomic policy.
+An exception escaping the scope skips commit. Pool cleanup rolls back pending work before release, drops a connection if rollback fails and preserves the original exception. PostCommitCleanupError means Oracle confirmed commit before connection cleanup failed. Record the cleanup failure and never replay the write. Exiting a transaction normally on a different thread raises ThreadOwnershipError and aborts pending work.
 
 ## Implemented in TASK-16 through TASK-18
 
@@ -139,7 +141,7 @@ with helper.transaction("mes") as tx:
 
 CLOB/NCLOB materialize as str and BLOB as bytes on the borrowed connection. OracleConfig.max_lob_size defaults to 8,388,608 per value, measured in Oracle LOB.size() units (bytes for BLOB and UCS-2 units for character LOBs). Values over the limit raise ExecutionError before reading the payload. This is a per-value limit; query() can still load many rows. NUMBER uses the existing int/Decimal conversion. Timestamp values retain the driver's representation. BFILE and Oracle object handles remain unsupported.
 
-For single-row DML RETURNING, include an Out descriptor in the bind mapping, for example `tx.execute("insert into t (v) values (:v) returning id into :key", {"v": v, "key": Out(int)})`. DmlResult.outputs holds the returned value by name, including None for a returned SQL NULL. Zero affected rows yields an empty output mapping. Multiple affected rows with declared OUT values raise ExecutionError and abort an independent write or mark the transaction rollback-only. Batch RETURNING is outside this contract.
+For single-row DML RETURNING, include an Out descriptor in the bind mapping, for example `tx.execute("insert into t (v) values (:v) returning id into :key", {"v": v, "key": Out(int)})`. DmlResult.outputs holds the returned value by name, including None for a returned SQL NULL. Zero affected rows yields an empty output mapping. Multiple affected rows with declared OUT values raise ExecutionError and mark the transaction rollback-only. Batch RETURNING is outside this contract.
 
 ## TASK-21 and TASK-22 — Failures and retry
 

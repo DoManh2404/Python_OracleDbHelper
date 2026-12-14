@@ -25,3 +25,5 @@
 - TASK-25 checks readiness through the existing alias pool, separates pool starvation from reachability failure, discards failed ping handles, and exposes pool statistics without opening new connections.
 - TASK-27–28 use a disposable, quota-limited schema inside the verified TASK-00 PDB. Real load tests exercise pool saturation and recovery without restarting Oracle. The application login receives no extra privileges.
 - TASK-30 retains 0.1.0 for internal validation until the deployment environment and factory release gates in RELEASE.md have been verified.
+- TASK-31 supersedes the implicit commit behavior of TASK-11/12/15. Applications open transaction scopes. Helper writes retain their signatures and delegate only to the current transaction of the same helper, alias and thread. Explicit partial batch success remains subject to the application's transaction boundary.
+- PostCommitCleanupError is separate from connection and transaction failures because the write is durable. Cross-thread scope completion aborts pending work.

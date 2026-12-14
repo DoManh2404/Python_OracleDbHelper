@@ -16,6 +16,20 @@ Thin là mặc định. Với Thick, truyền `DriverConfig(mode="thick", lib_di
 
 Cấp `ORACLE_USER`, `ORACLE_PASSWORD` và `ORACLE_DSN` cho tiến trình qua secret manager hoặc môi trường chạy. Ví dụ cho TASK-00 dùng DSN `127.0.0.1:1521/FREEPDB1`. Từ repo chạy `.venv-dev/bin/python -m examples.mes` để thử SELECT. Xem [cách quản lý Oracle local](infra/oracle-local/README.md).
 
+## Ghi dữ liệu sau TASK-31
+
+Mở transaction cho cả lệnh ghi đơn lẻ. Các lệnh gọi trực tiếp `db.execute()` và `db.execute_many()` bên ngoài transaction sẽ báo `TransactionError`. Trong transaction, hai hàm này dùng chung kết nối với `tx` trên cùng luồng và alias.
+
+```python
+with db.transaction("mes") as tx:
+    tx.execute(
+        "insert into station_log(event_id) values (:id)",
+        {"id": event_id},
+    )
+```
+
+Thoát khối thành công sẽ commit một lần. Để hủy các dòng thành công của batch dùng `allow_partial=True`, hãy để ngoại lệ thoát khỏi khối. Khi nhận `PostCommitCleanupError`, Oracle đã xác nhận commit. Ghi nhận lỗi thu hồi kết nối và tránh gửi lại dữ liệu.
+
 ## Ví dụ sử dụng
 
 - [Query và transaction tại trạm test](examples/mes.py). Hàm ghi dùng hai bảng ứng dụng, `station_events(event_id PRIMARY KEY, voltage)` và `station_log(event_id)`. Một giao dịch ghi cả kết quả đo lẫn nhật ký. Trạm lưu event ID trước khi gửi. Nếu gặp `CommitOutcomeUnknownError`, đối soát ID bằng session mới trước khi quyết định xử lý tiếp.

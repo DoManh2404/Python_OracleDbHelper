@@ -8,17 +8,18 @@ from time import perf_counter
 import oracledb
 import pytest
 
-from oracle_db_helper import OracleDbHelper, Out, RowStream
+from oracle_db_helper import IntegrityError, OracleDbHelper, Out, RowStream
 
 pytestmark = pytest.mark.integration
 
 
 def test_crud_returning_lob(db: OracleDbHelper) -> None:
     amount = Decimal("12345678901234567890.12345678")
-    result = db.execute(
-        "insert into samples values (:id,:v,:txt,:b) returning id into :res",
-        {"id": 10, "v": amount, "txt": "測試😀", "b": b"\xff\x00", "res": Out(int)},
-    )
+    with db.transaction() as tx:
+        result = tx.execute(
+            "insert into samples values (:id,:v,:txt,:b) returning id into :res",
+            {"id": 10, "v": amount, "txt": "測試😀", "b": b"\xff\x00", "res": Out(int)},
+        )
     assert result.outputs == {"res": 10}
     with db.session() as session:
         assert session.query_one("select val,txt,rawval from samples where id=10") == (
@@ -26,8 +27,9 @@ def test_crud_returning_lob(db: OracleDbHelper) -> None:
             "測試😀",
             b"\xff\x00",
         )
-    assert db.execute("update samples set val=0 where id=10").rowcount == 1
-    assert db.execute("delete from samples where id=10").rowcount == 1
+    with db.transaction() as tx:
+        assert tx.execute("update samples set val=0 where id=10").rowcount == 1
+        assert tx.execute("delete from samples where id=10").rowcount == 1
 
 
 def test_batch_savepoint_and_rollback(db: OracleDbHelper) -> None:
@@ -91,3 +93,29 @@ def test_station_example(db: OracleDbHelper) -> None:
             "3.32"
         )
         assert session.scalar("select count(*) from station_log where event_id=1001") == 1
+
+
+def test_second_write_failure_rolls_back_first(db: OracleDbHelper) -> None:
+    sql = "insert into samples (id) values (:id)"
+    sid = "select sys_context('USERENV', 'SID') from dual"
+    binds = {"id": 3101}
+    # Hold the observer lease throughout so the pool cannot reuse the writer.
+    with db.session() as observer:
+        observer_sid = observer.scalar(sid)
+        with pytest.raises(IntegrityError) as failure, db.transaction() as tx:
+            assert tx.scalar(sid) != observer_sid
+            assert tx.execute(sql, binds).rowcount == 1
+            db.execute(sql, binds)
+        assert failure.value.code == "ORA-00001"
+        assert observer.scalar("select count(*) from samples where id=:id", binds) == 0
+    assert db.pool_stats().busy == 0
+
+
+def test_application_can_reject_partial_batch(db: OracleDbHelper) -> None:
+    sql = "insert into samples (id) values (:id)"
+    with pytest.raises(ValueError, match="reject batch"), db.transaction() as tx:
+        result = tx.execute_many(sql, [{"id": 3102}, {"id": 3102}], allow_partial=True)
+        assert result.rowcount == 1 and result.errors[0].index == 1
+        raise ValueError("reject batch")
+    with db.session() as session:
+        assert session.scalar("select count(*) from samples where id=:id", {"id": 3102}) == 0

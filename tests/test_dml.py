@@ -43,11 +43,13 @@ def db() -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
         "merge into t using s on (s.id=t.id) when matched then update set t.a=:x",
     ],
 )
-def test_independent_write(db: tuple[OracleDbHelper, Mock, Mock, Mock], sql: str) -> None:
+def test_scoped_write(db: tuple[OracleDbHelper, Mock, Mock, Mock], sql: str) -> None:
     helper, pool, conn, cursor = db
     cursor.rowcount = 0
     conn.commit.side_effect = lambda: cursor.close.assert_called_once()
-    assert helper.execute(sql, {"x": 42}, alias="mes") == DmlResult(0)
+    with helper.transaction("mes"):
+        assert helper.execute(sql, {"x": 42}, alias="mes") == DmlResult(0)
+        conn.commit.assert_not_called()
     cursor.execute.assert_called_once_with(sql, {"x": 42})
     conn.commit.assert_called_once()
     pool.release.assert_called_once_with(conn)
@@ -64,7 +66,7 @@ def test_failed_write(db: tuple[OracleDbHelper, Mock, Mock, Mock], stage: str) -
         cursor.execute.side_effect = failure
     if stage == "rollback":
         conn.rollback.side_effect = oracledb.Error()
-    with pytest.raises(ExecutionError) as caught:
+    with pytest.raises(ExecutionError) as caught, helper.transaction():
         helper.execute("delete from t")
     assert caught.value.__cause__ is failure
     conn.rollback.assert_called_once()
@@ -80,7 +82,10 @@ def test_commit_failure(db: tuple[OracleDbHelper, Mock, Mock, Mock], unknown: bo
     helper, pool, conn, cursor = db
     failure = oracledb.Error(SimpleNamespace(code=3113 if unknown else 2091))
     conn.commit.side_effect = failure
-    with pytest.raises(CommitOutcomeUnknownError if unknown else TransactionError) as caught:
+    with (
+        pytest.raises(CommitOutcomeUnknownError if unknown else TransactionError) as caught,
+        helper.transaction(),
+    ):
         helper.execute("update t set a=1")
     assert caught.value.__cause__ is failure
     assert isinstance(caught.value, CommitOutcomeUnknownError) is unknown
@@ -93,14 +98,15 @@ def test_commit_failure(db: tuple[OracleDbHelper, Mock, Mock, Mock], unknown: bo
 
 def test_empty_and_invalid(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
     helper, pool, _, _ = db
-    assert helper.execute_many("delete from t", []) == DmlResult(0)
-    with pytest.raises(ExecutionError):
+    with helper.transaction():
+        assert helper.execute_many("delete from t", []) == DmlResult(0)
+    with pytest.raises(ExecutionError), helper.transaction():
         helper.execute("truncate table t")
-    with pytest.raises(BindError):
+    with pytest.raises(BindError), helper.transaction():
         helper.execute("delete from t where x=:x", {":x": 1})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError), helper.transaction():
         helper.execute_many("delete from t", [], 0)
-    pool.acquire.assert_not_called()
+    pool.acquire.return_value.cursor.return_value.executemany.assert_not_called()
 
 
 def test_chunked_batch_and_reused_mapping(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
@@ -118,7 +124,8 @@ def test_chunked_batch_and_reused_mapping(db: tuple[OracleDbHelper, Mock, Mock, 
         cursor.rowcount = len(binds) * 2
 
     cursor.executemany.side_effect = execute
-    result = helper.execute_many("delete from t where group_id=:id", rows(), 2)
+    with helper.transaction():
+        result = helper.execute_many("delete from t where group_id=:id", rows(), 2)
     assert result == DmlResult(10)
     assert [c.args[1] for c in cursor.executemany.call_args_list] == [
         [{"id": 0}, {"id": 1}],
@@ -141,12 +148,13 @@ def test_batch_row_failure(db: tuple[OracleDbHelper, Mock, Mock, Mock], partial:
     inputs = [{"id": i} for i in range(5)]
     sql = "insert into t values (:id)"
     if partial:
-        result = helper.execute_many(sql, inputs, 2, allow_partial=True)
+        with helper.transaction():
+            result = helper.execute_many(sql, inputs, 2, allow_partial=True)
         assert result == DmlResult(4, (BatchRowError(3, 1),))
         conn.commit.assert_called_once()
     else:
         conn.transaction_in_progress = True
-        with pytest.raises(BatchError) as caught:
+        with pytest.raises(BatchError) as caught, helper.transaction():
             helper.execute_many(sql, inputs, 2)
         assert caught.value.errors == (BatchRowError(3, 1),)
         assert cursor.executemany.call_count == 2
@@ -168,7 +176,7 @@ def test_fatal_error_after_chunk(db: tuple[OracleDbHelper, Mock, Mock, Mock], fa
 
     cursor.executemany.side_effect = [None, oracledb.Error()]
     expected = {"driver": BatchError, "keys": BindError, "iterator": RuntimeError}[failure]
-    with pytest.raises(expected):
+    with pytest.raises(expected), helper.transaction():
         helper.execute_many("insert into t values (:x)", rows(), 1, allow_partial=True)
     conn.rollback.assert_called_once()
     conn.commit.assert_not_called()
@@ -176,16 +184,16 @@ def test_fatal_error_after_chunk(db: tuple[OracleDbHelper, Mock, Mock, Mock], fa
 
 def test_partial_batch_requires_boolean_opt_in(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
     helper, pool, _, _ = db
-    with pytest.raises(ValueError, match="allow_partial"):
+    with pytest.raises(ValueError, match="allow_partial"), helper.transaction():
         helper.execute_many("delete from t", [{}], allow_partial="false")  # type: ignore[arg-type]
-    pool.acquire.assert_not_called()
+    pool.acquire.return_value.cursor.return_value.executemany.assert_not_called()
 
 
 def test_batch_commit_loss_never_replays(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
     helper, pool, conn, cursor = db
     cursor.rowcount = 1
     conn.commit.side_effect = oracledb.Error()
-    with pytest.raises(CommitOutcomeUnknownError):
+    with pytest.raises(CommitOutcomeUnknownError), helper.transaction():
         helper.execute_many("insert into t values (:x)", [{"x": 1}, {"x": 2}], 1)
     assert cursor.executemany.call_count == 2
     conn.commit.assert_called_once()

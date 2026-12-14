@@ -130,9 +130,10 @@ def test_lobs_and_returning(native: Mock, typ: oracledb.DbType, content: str | b
         assert ses.query_one("select a,b,c from t") == (content, None, ts)
     cur.rowcount = 1
     cur.var.return_value.getvalue.return_value = [lob]
-    result = db.execute(
-        "insert into t values (:x) returning a into :out", {"x": content, "out": Out(typ)}
-    )
+    with db.transaction() as tx:
+        result = tx.execute(
+            "insert into t values (:x) returning a into :out", {"x": content, "out": Out(typ)}
+        )
     assert result.outputs == {"out": content}
     lob.size.return_value = 8
     with pytest.raises(ExecutionError, match="size limit"), db.session() as ses:
@@ -145,13 +146,15 @@ def test_returning_cardinality(native: Mock) -> None:
     cur = native.acquire.return_value.cursor.return_value
     sql = "update t set a=1 returning a into :a"
     cur.rowcount = 0
-    assert db.execute(sql, {"a": Out(int)}).outputs == {}
+    with db.transaction() as tx:
+        assert tx.execute(sql, {"a": Out(int)}).outputs == {}
     cur.var.return_value.getvalue.return_value = [None]
     cur.rowcount = 1
-    assert db.execute(sql, {"a": Out(int)}).outputs == {"a": None}
+    with db.transaction() as tx:
+        assert tx.execute(sql, {"a": Out(int)}).outputs == {"a": None}
     cur.rowcount = 2
-    with pytest.raises(ExecutionError):
-        db.execute(sql, {"a": Out(int)})
+    with pytest.raises(ExecutionError), db.transaction() as tx:
+        tx.execute(sql, {"a": Out(int)})
     assert native.acquire.return_value.commit.call_count == 2
 
 
@@ -204,8 +207,8 @@ def test_no_replay_of_sent_routine_or_commit(native: Mock) -> None:
         tx.call_procedure("pkg.p")
     cur.callproc.assert_called_once()
     conn.commit.side_effect = error("DPY-4011")
-    with pytest.raises(CommitOutcomeUnknownError) as caught:
-        db.execute("delete from t")
+    with pytest.raises(CommitOutcomeUnknownError) as caught, db.transaction() as tx:
+        tx.execute("delete from t")
     assert caught.value.code == "DPY-4011"
     cur.execute.assert_called_once()
     conn.commit.assert_called_once()
@@ -337,7 +340,8 @@ def test_log_sink_failure_cannot_change_commit_outcome(native: Mock) -> None:
     cur = native.acquire.return_value.cursor.return_value
     cur.rowcount = 1
     with patch("oracle_db_helper.telemetry._logger.log", side_effect=RuntimeError("sink offline")):
-        assert helper().execute("delete from t").rowcount == 1
+        with helper().transaction() as tx:
+            assert tx.execute("delete from t").rowcount == 1
     native.acquire.return_value.commit.assert_called_once()
 
 
