@@ -34,6 +34,7 @@
 | 29 | Complete | Basic and station examples ran on the local schema. FastAPI readiness and lifespan passed an isolated smoke test. |
 | 30 | Complete locally | Internal 0.1.0 wheel/sdist, offline installation and build workflow. Hosted CI and factory acceptance are pending. |
 | 31 | Complete | Application-owned transaction scopes, confirmed-commit cleanup error and thread ownership checks. |
+| 32 | Complete locally | Internal 0.2.0 built and verified offline and on FREEPDB1. |
 
 See [release validation and deployment gates](RELEASE.md).
 
@@ -57,3 +58,11 @@ Local environment maintenance: moved the Oracle Compose project, account and con
 - All seven integration cases passed on local FREEPDB1, Oracle Free 23.26.3.0.0 with python-oracledb 26.2.0 Thin. With distinct writer and observer SIDs, the second insert failed with ORA-00001. The observer found zero rows after rollback. An application exception also rolled back the accepted part of a partial batch.
 - Mocked tests verified cleanup failure after a successful commit, wrong-thread exit with an open stream, nested alias routing and rejection of writes outside transaction scopes.
 - Existing TASK-30 distribution files predate these changes. Use the edited checkout for TASK-31 validation.
+
+## TASK-32 · Final API Review & Rebuild Release Package
+
+- Compared 0.1.0 and 0.2.0. All 34 existing exports remain. PostCommitCleanupError is new. Transaction.execute_many accepts optional keyword-only allow_partial. Standalone helper writes now require a transaction.
+- Development venv checks passed with 159 offline passes and seven opt-in skips, 94% branch-aware coverage, clean Ruff and strict mypy (25 files).
+- Built wheel and sdist under dist/0.2.0. Verified package sources against both archives, SHA-256 for both artifacts and all six offline wheels, and pip check after a clean no-index install on macOS ARM64 with Python 3.13.18.
+- The installed wheel passed 159 offline tests and seven local integration tests using pytest from the dev venv. Oracle Free 23.26.3.0.0 Thin, driver 26.2.0. The four-thread run completed 48 reads at p95 1.85 ms with zero errors and zero busy sessions at the end.
+- The 0.1.0 bundle is retained. Hosted CI, Thick mode and factory acceptance remain pending.

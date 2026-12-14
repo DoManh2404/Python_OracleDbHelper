@@ -19,7 +19,7 @@ All operations share the enclosing session's connection. Successful transaction 
 
 Named binds use keys without the colon. Out, InOut and TypedIn describe direction, type and size when required. Keep NULL distinct from missing rows, preserve NUMBER precision with int/Decimal, distinguish timestamp semantics, materialize bounded LOBs and release each REF CURSOR with its session. Business result codes remain separate from rowcount and function return values.
 
-Planned root OracleDbHelperError covers configuration, lifecycle, connection, execution and transaction errors. Subtypes distinguish closed/wrong-thread sessions, shutdown or acquire timeout, bind/integrity/batch errors, no data and unknown commit. Only concrete implemented exceptions are exported.
+OracleDbHelperError is the base class for configuration, lifecycle, connection, execution and transaction errors. Subtypes distinguish closed/wrong-thread sessions, shutdown or acquire timeout, bind/integrity/batch errors, no data and unknown commit. Only concrete implemented exceptions are exported.
 
 ## Implemented in TASK-05
 
@@ -68,7 +68,7 @@ This stage returns driver-converted scalar column values. A row containing a liv
 ## Implemented in TASK-10 through TASK-12
 
 - QueryResult.rows keeps tuples in projection order. QueryResult.as_dicts() returns a tuple of dictionaries preserving exact column labels and case. Duplicate labels raise ValueError even for an empty result. Use explicit SQL aliases to resolve them. SQL NULL remains None and datetime values retain the representation supplied by the driver. The query cursor requests int for a declared integral NUMBER (positive precision, zero scale) and Decimal for other NUMBER metadata. Binary floating-point types use the driver's normal mapping.
-TASK-31 supersedes the original independent write behavior. Open a transaction explicitly, even for a single write. Prefer tx.execute and tx.execute_many. The helper methods retain their signatures and delegate to the innermost transaction of that helper on the current thread. Its alias must match the requested alias. Specify the alias on multi-database helpers. A missing or mismatched transaction raises TransactionError before SQL execution or batch iteration.
+Version 0.2.0 supersedes the independent writes in 0.1.0. Open a transaction explicitly, even for a single write. Prefer tx.execute and tx.execute_many. The helper methods `execute(sql, binds=None, *, alias=None)` and `execute_many(sql, rows, batch_size=1000, *, alias=None, allow_partial=False)` retain their signatures and delegate to the innermost transaction of that helper on the current thread. Its alias must match the requested alias. Specify the alias on multi-database helpers. A missing or mismatched transaction raises TransactionError before SQL execution or batch iteration.
 
 - tx.execute(sql, binds=None) runs INSERT, UPDATE, DELETE or MERGE. It returns DmlResult with the affected row count, including zero.
 - tx.execute_many(sql, rows, batch_size=1000, *, allow_partial=False) consumes an iterable of named mappings with matching keys. Empty input returns DmlResult(0). All chunks use the transaction connection.

@@ -1,14 +1,18 @@
-# Internal release candidate 0.1.0
+# Internal release candidate 0.2.0
 
-## Validation on 2026-12-14
+## Migration from 0.1.0
+
+Move each standalone write into an explicit transaction before upgrading. Use the same transaction for related changes. The helper rejects unscoped DML with TransactionError. Handle PostCommitCleanupError separately because the write already committed. See [transaction examples](../README.md) and [the API contract](API_CONTRACT.md). For rollback restore the matching application and library together.
+
+## TASK-31 validation on 2026-12-14
 
 macOS ARM64, Python 3.13.18, python-oracledb 26.2.0 Thin. Oracle AI Database Free Lite ARM64 reported 23.26.3.0.0 on FREEPDB1. Colima profile configured for two vCPUs and 4 GiB RAM. Each integration run verifies the Docker endpoint, PDB and login before creating a disposable schema with an 8 MiB quota. Fixtures remove that schema at teardown. The existing application account retains its original grants.
 
 | Threads | SELECTs | p50 ms | p95 ms | Requests/s | Errors | Opened before → after | Busy before → after |
 |---:|---:|---:|---:|---:|---:|---|---|
-| 1 | 48 | 0.66 | 1.12 | 1301.5 | 0 | 1 → 1 | 0 → 0 |
-| 2 | 48 | 0.73 | 2.33 | 1670.2 | 0 | 1 → 2 | 0 → 0 |
-| 4 | 48 | 1.43 | 1.63 | 2696.9 | 0 | 2 → 2 | 0 → 0 |
+| 1 | 48 | 0.74 | 0.95 | 1268.3 | 0 | 1 → 1 | 0 → 0 |
+| 2 | 48 | 0.75 | 2.31 | 1633.0 | 0 | 1 → 2 | 0 → 0 |
+| 4 | 48 | 1.47 | 1.85 | 2551.6 | 0 | 2 → 2 | 0 → 0 |
 
 One warm pool, maximum two sessions. Latency includes the acquire, SELECT and release. Rates include thread scheduling. Holding both sessions deliberately produced pool_timeout. Releasing them restored readiness with zero busy sessions. This short run covers saturation and recovery on localhost. It does not establish factory capacity, network failover behavior or long-running leak rates.
 
@@ -23,17 +27,17 @@ For integration, start the TASK-00 profile, provision the local test account and
 On a connected staging machine matching the destination OS, architecture and Python version, activate the development venv. Build the sdist and wheel, then collect binary dependencies for that target:
 
 ```sh
-python -m build
-python -m pip download --only-binary=:all: --dest dist/wheelhouse \
-    dist/oracle_db_helper-0.1.0-py3-none-any.whl 'oracledb==26.2.0'
-(cd dist/wheelhouse && shasum -a 256 *.whl > SHA256SUMS)
+python -m build --outdir dist/0.2.0
+python -m pip download --only-binary=:all: --dest dist/0.2.0/wheelhouse \
+    dist/0.2.0/oracle_db_helper-0.2.0-py3-none-any.whl 'oracledb==26.2.0'
+(cd dist/0.2.0/wheelhouse && shasum -a 256 *.whl > SHA256SUMS)
 ```
 
 Transfer the wheelhouse through your approved distribution channel. Verify its manifest against the one from staging. In a new venv on the station:
 
 ```sh
 (cd wheelhouse && shasum -a 256 -c SHA256SUMS)
-python -m pip install --no-index --find-links=wheelhouse oracle-db-helper==0.1.0
+python -m pip install --no-index --find-links=wheelhouse oracle-db-helper==0.2.0
 python -m pip check
 python -I -c "import oracle_db_helper; from importlib.metadata import version; print(version('oracle-db-helper'))"
 ```
@@ -42,8 +46,8 @@ The helper wheel is pure Python. Driver and cryptography wheels are target-speci
 
 ## Release gates
 
-- Offline review covered helpers, alias pools, session/transaction ownership, binds, routines, errors, retry, telemetry and result materialization. The offline suite passed 155 cases. Branch-aware coverage was 94% (987 statements, 39 missed, 264 branches, 31 partial). Five local integration tests passed separately, including the station example.
-- FastAPI example smoke-tested with a test client and a simulated helper for lifespan, readiness and HTTP 503. The library has no FastAPI runtime dependency.
+- Offline review covered helpers, alias pools, session/transaction ownership, binds, routines, errors, retry, telemetry and result materialization. The offline suite passed 159 cases. Branch-aware coverage was 94% (997 statements, 39 missed, 270 branches, 31 partial). Seven local integration tests passed separately, including the station example, rollback after a duplicate key and rejection of partial batch results.
+- The TASK-29 FastAPI example was smoke-tested with a test client and a simulated helper for lifespan, readiness and HTTP 503. The library has no FastAPI runtime dependency.
 - CI runs unit tests, Ruff, strict mypy and build for Python 3.12 and 3.13. Hosted CI and the protected runner require execution in the repository's GitHub environment.
 - Before approving 1.0, record actual factory Oracle version, driver/client versions, OS, authentication/TLS, schema grants and representative routines. Repeat the integration suite on an authorized staging equivalent, including Thick if deployed, multi-database routing, station load, sustained duration, rollback/reconciliation and operational sign-off.
 - Publish, tag or deploy only after explicit release approval.

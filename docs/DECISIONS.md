@@ -27,3 +27,5 @@
 - TASK-30 retains 0.1.0 for internal validation until the deployment environment and factory release gates in RELEASE.md have been verified.
 - TASK-31 supersedes the implicit commit behavior of TASK-11/12/15. Applications open transaction scopes. Helper writes retain their signatures and delegate only to the current transaction of the same helper, alias and thread. Explicit partial batch success remains subject to the application's transaction boundary.
 - PostCommitCleanupError is separate from connection and transaction failures because the write is durable. Cross-thread scope completion aborts pending work.
+
+- TASK-32 uses internal version 0.2.0 to identify the change in transaction ownership. Keep the 0.1.0 artifacts separate and pair each application with its compatible wheel. Factory release approval remains pending.

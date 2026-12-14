@@ -16,9 +16,9 @@ Thin là mặc định. Với Thick, truyền `DriverConfig(mode="thick", lib_di
 
 Cấp `ORACLE_USER`, `ORACLE_PASSWORD` và `ORACLE_DSN` cho tiến trình qua secret manager hoặc môi trường chạy. Ví dụ cho TASK-00 dùng DSN `127.0.0.1:1521/FREEPDB1`. Từ repo chạy `.venv-dev/bin/python -m examples.mes` để thử SELECT. Xem [cách quản lý Oracle local](infra/oracle-local/README.md).
 
-## Ghi dữ liệu sau TASK-31
+## Chuyển từ 0.1.0 sang 0.2.0
 
-Mở transaction cho cả lệnh ghi đơn lẻ. Các lệnh gọi trực tiếp `db.execute()` và `db.execute_many()` bên ngoài transaction sẽ báo `TransactionError`. Trong transaction, hai hàm này dùng chung kết nối với `tx` trên cùng luồng và alias.
+Rà soát các chỗ gọi `db.execute()` và `db.execute_many()` trước khi nâng cấp. Mở transaction cho cả lệnh ghi đơn lẻ. Các lệnh gọi trực tiếp `db.execute()` và `db.execute_many()` bên ngoài transaction sẽ báo `TransactionError`. Trong transaction, hai hàm này dùng chung kết nối với `tx` trên cùng luồng và alias.
 
 ```python
 with db.transaction("mes") as tx:
