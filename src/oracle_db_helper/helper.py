@@ -1,7 +1,7 @@
 """Database alias registry and ownership of application sessions."""
 
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from itertools import chain
 from math import isfinite
 from threading import Lock
@@ -15,14 +15,19 @@ from .connection import DEFAULT_DRIVER
 from .errors import (
     CommitOutcomeUnknownError,
     ConfigurationError,
+    ConnectionError,
     LifecycleError,
     OracleDbHelperError,
+    PoolTimeoutError,
     TransactionError,
+    UnusableConnectionError,
+    driver_code,
 )
 from .pool import NativePool
 from .session import RowStream, Session, Transaction
 from .sql import named_binds, require_statement
-from .types import DmlResult
+from .telemetry import timed
+from .types import DmlResult, HealthStatus, PoolStats
 
 
 class OracleDbHelper:
@@ -34,6 +39,7 @@ class OracleDbHelper:
         driver: DriverConfig = DEFAULT_DRIVER,
     ) -> None:
         self._pools: dict[str, NativePool] = {}
+        self._configs: dict[str, OracleConfig] = {}
         entries = databases.items() if isinstance(databases, Mapping) else databases
         for alias, config in entries:
             if not isinstance(alias, str) or not alias.strip() or alias != alias.strip():
@@ -42,6 +48,7 @@ class OracleDbHelper:
                 raise ConfigurationError("Duplicate database alias")
             if not isinstance(config, OracleConfig):
                 raise ConfigurationError("Each database alias requires an OracleConfig")
+            self._configs[alias] = config
             self._pools[alias] = NativePool(config, driver)
         if not self._pools:
             raise ConfigurationError("Configure at least one database")
@@ -87,8 +94,10 @@ class OracleDbHelper:
             if self._closed or key in self._disabled:
                 raise LifecycleError("Database alias is closing or closed")
             pool = self._pools[key]
-        pool.open()
-        with pool.acquire() as conn:
+        with ExitStack() as stack:
+            with timed(key, "acquire", self._configs[key].slow_operation_ms):
+                pool.open()
+                conn = stack.enter_context(pool.acquire())
             with self._lock:
                 if self._closed or key in self._disabled:
                     raise LifecycleError("Database alias closed during acquire")
@@ -97,8 +106,12 @@ class OracleDbHelper:
     @contextmanager
     def session(self, alias: str | None = None) -> Iterator[Session]:
         """Borrow one connection for read operations on its owning thread."""
-        with self._borrow(alias) as conn:
-            session = Session(conn)
+        key = self._resolve(alias)
+        cfg = self._configs[key]
+        with self._borrow(key) as conn:
+            session = Session(
+                conn, alias=key, max_lob_size=cfg.max_lob_size, slow_ms=cfg.slow_operation_ms
+            )
             with session._scope():
                 yield session
 
@@ -118,8 +131,16 @@ class OracleDbHelper:
     @contextmanager
     def transaction(self, alias: str | None = None) -> Iterator[Transaction]:
         """Commit one shared lease on success and roll back pending work on failure."""
-        with self._write(alias) as conn:
-            transaction = Transaction(conn)
+        key = self._resolve(alias)
+        cfg = self._configs[key]
+        with self._write(key) as conn:
+            transaction = Transaction(
+                conn,
+                alias=key,
+                max_lob_size=cfg.max_lob_size,
+                slow_ms=cfg.slow_operation_ms,
+                allowed_routines=cfg.allowed_routines,
+            )
             with transaction._scope():
                 yield transaction
             transaction._check_committable()
@@ -130,10 +151,11 @@ class OracleDbHelper:
             # On operation failure the pool rolls back pending work or drops the handle.
             yield conn
             try:
-                conn.commit()
+                key = self._resolve(alias)
+                with timed(key, "commit", self._configs[key].slow_operation_ms):
+                    conn.commit()
             except oracledb.Error as exc:
-                detail = exc.args[0] if exc.args else None
-                if getattr(detail, "code", None) == 2091:
+                if driver_code(exc) == "ORA-02091":
                     raise TransactionError(
                         "Oracle reported that the transaction rolled back"
                     ) from exc
@@ -145,8 +167,10 @@ class OracleDbHelper:
         """Execute one independent DML statement and commit before returning its result."""
         require_statement(sql, dml.DML_VERBS)
         parameters = named_binds(binds) if binds is not None else {}
-        with self._write(alias) as conn:
-            return dml.execute(conn, sql, parameters)
+        key = self._resolve(alias)
+        cfg = self._configs[key]
+        with self._write(key) as conn, timed(key, "execute", cfg.slow_operation_ms):
+            return dml.execute(conn, sql, parameters, cfg.max_lob_size)
 
     def execute_many(
         self,
@@ -171,8 +195,39 @@ class OracleDbHelper:
             first = next(iterator)
         except StopIteration:
             return DmlResult(0)
-        with self._write(key) as conn:
+        with (
+            self._write(key) as conn,
+            timed(key, "execute_many", self._configs[key].slow_operation_ms),
+        ):
             return dml.execute_many(conn, sql, chain((first,), iterator), batch_size, allow_partial)
+
+    def pool_stats(self, alias: str | None = None) -> PoolStats:
+        """Return native pool counters without performing database I/O."""
+        return self._pools[self._resolve(alias)].statistics()
+
+    def health_check(self, alias: str | None = None) -> HealthStatus:
+        """Probe this alias using the normal pool and its configured timeouts."""
+        key = self._resolve(alias)
+        start = monotonic()
+        reason = "ok"
+        try:
+            with self._borrow(key) as conn:
+                try:
+                    with timed(key, "ping", self._configs[key].slow_operation_ms):
+                        conn.ping()
+                except oracledb.Error as exc:
+                    raise UnusableConnectionError("Oracle ping failed") from exc
+        except PoolTimeoutError:
+            reason = "pool_timeout"
+        except LifecycleError:
+            reason = "closed"
+        except ConfigurationError:
+            reason = "configuration_error"
+        except ConnectionError:
+            reason = "database_unreachable"
+        return HealthStatus(
+            key, reason == "ok", (monotonic() - start) * 1000, reason, self.pool_stats(key)
+        )
 
     def close_alias(self, alias: str, timeout: float = 30.0) -> None:
         """Disable one alias and drain its pool within the supplied wait budget."""

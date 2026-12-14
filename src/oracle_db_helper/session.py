@@ -10,35 +10,45 @@ import oracledb
 
 from . import dml, routines
 from .errors import (
+    BindError,
     ExecutionError,
     NoDataError,
     SessionClosedError,
     ThreadOwnershipError,
     TransactionError,
+    execution_error,
 )
 from .sql import named_binds, operation_cursor, oracle_identifier, require_statement
+from .telemetry import timed
 from .types import BindType, CallResult, Column, DmlResult, QueryResult, Row
+from .values import materialize
 
 
 def _number_type(cursor: oracledb.Cursor, metadata: oracledb.FetchInfo) -> oracledb.Var | None:
+    if metadata.type_code in (oracledb.DB_TYPE_CLOB, oracledb.DB_TYPE_NCLOB, oracledb.DB_TYPE_BLOB):
+        return cursor.var(metadata.type_code, arraysize=cursor.arraysize)
     if metadata.type_code is oracledb.DB_TYPE_NUMBER:
         target = int if metadata.scale == 0 and (metadata.precision or 0) > 0 else Decimal
         return cursor.var(target, arraysize=cursor.arraysize)
     return None
 
 
-def _detached(row: Row) -> Row:
-    if any(isinstance(value, (oracledb.LOB, oracledb.Cursor, oracledb.DbObject)) for value in row):
-        raise ExecutionError("Query contains an unsupported connection-bound Oracle value")
-    return row
-
-
 class Session:
     """Run SELECT statements while the enclosing helper session is active."""
 
-    def __init__(self, conn: oracledb.Connection) -> None:
+    def __init__(
+        self,
+        conn: oracledb.Connection,
+        *,
+        alias: str = "",
+        max_lob_size: int = 8388608,
+        slow_ms: int = 1000,
+    ) -> None:
         self._conn: oracledb.Connection | None = conn
         self._owner = current_thread()
+        self._alias = alias
+        self._limit = max_lob_size
+        self._slow_ms = slow_ms
 
         self._streams: set[RowStream] = set()
 
@@ -53,6 +63,9 @@ class Session:
                         cleanup.push(stream)
         finally:
             self._conn = None
+
+    def _detach_row(self, row: Row) -> Row:
+        return tuple(materialize(value, self._limit) for value in row)
 
     def _connection(self) -> oracledb.Connection:
         if self._conn is None:
@@ -84,15 +97,15 @@ class Session:
 
     def query(self, sql: str, binds: Mapping[str, object] | None = None) -> QueryResult:
         """Fetch every row, retaining column order and duplicate column names."""
-        with self._query_cursor(sql, binds) as cursor:
+        with timed(self._alias, "query", self._slow_ms), self._query_cursor(sql, binds) as cursor:
             columns = tuple(Column(c.name, c.type_code) for c in cursor.description or ())
-            return QueryResult(columns, tuple(_detached(row) for row in cursor.fetchall()))
+            return QueryResult(columns, tuple(self._detach_row(row) for row in cursor.fetchall()))
 
     def query_one(self, sql: str, binds: Mapping[str, object] | None = None) -> Row | None:
         """Fetch the first row, or None when the result set is empty."""
-        with self._query_cursor(sql, binds) as cursor:
+        with timed(self._alias, "query", self._slow_ms), self._query_cursor(sql, binds) as cursor:
             row: Row | None = cursor.fetchone()
-            return None if row is None else _detached(row)
+            return None if row is None else self._detach_row(row)
 
     def query_scalar(self, sql: str, binds: Mapping[str, object] | None = None) -> object:
         """Return the first value, preserving SQL NULL and raising on an empty result."""
@@ -163,7 +176,12 @@ class RowStream(Iterator[Row]):
             self._session._streams.discard(self)
             self._cursor = None
             self._buffer = iter(())
-            self._cleanup.close()
+            try:
+                self._cleanup.close()
+            except Exception as exc:
+                if isinstance(self._session, Transaction) and self._session._failure is None:
+                    self._session._failure = exc
+                raise
 
     def __next__(self) -> Row:
         self._session._connection()
@@ -174,13 +192,14 @@ class RowStream(Iterator[Row]):
                 row = next(self._buffer, None)
                 if row is None:
                     try:
-                        batch = self._cursor.fetchmany(self._size)
+                        with timed(self._session._alias, "fetch", self._session._slow_ms):
+                            batch = self._cursor.fetchmany(self._size)
                     except oracledb.Error as exc:
-                        raise ExecutionError("Oracle stream fetch failed") from exc
+                        raise execution_error(exc) from exc
                     self._buffer = iter(batch)
                     row = next(self._buffer, None)
                 if row is not None:
-                    return _detached(row)
+                    return self._session._detach_row(row)
         except BaseException as exc:
             self.__exit__(type(exc), exc, exc.__traceback__)
             raise
@@ -191,8 +210,17 @@ class RowStream(Iterator[Row]):
 class Transaction(Session):
     """Read and write on the single connection owned by a transaction scope."""
 
-    def __init__(self, conn: oracledb.Connection) -> None:
-        super().__init__(conn)
+    def __init__(
+        self,
+        conn: oracledb.Connection,
+        *,
+        alias: str = "",
+        max_lob_size: int = 8388608,
+        allowed_routines: frozenset[str] | None = None,
+        slow_ms: int = 1000,
+    ) -> None:
+        super().__init__(conn, alias=alias, max_lob_size=max_lob_size, slow_ms=slow_ms)
+        self._allowed_routines = allowed_routines
         self._failure: BaseException | None = None
 
     def _check_committable(self) -> None:
@@ -214,7 +242,10 @@ class Transaction(Session):
         """Execute DML without ending the enclosing transaction."""
         with self._operation() as conn:
             require_statement(sql, dml.DML_VERBS)
-            return dml.execute(conn, sql, named_binds(binds) if binds is not None else {})
+            with timed(self._alias, "execute", self._slow_ms):
+                return dml.execute(
+                    conn, sql, named_binds(binds) if binds is not None else {}, self._limit
+                )
 
     def execute_many(
         self, sql: str, rows: Iterable[Mapping[str, object]], batch_size: int = 1000
@@ -223,7 +254,8 @@ class Transaction(Session):
         with self._operation() as conn:
             require_statement(sql, dml.DML_VERBS)
             dml.validate_batch_size(batch_size)
-            return dml.execute_many(conn, sql, rows, batch_size, allow_partial=False)
+            with timed(self._alias, "execute_many", self._slow_ms):
+                return dml.execute_many(conn, sql, rows, batch_size, allow_partial=False)
 
     def savepoint(self, name: str) -> None:
         """Mark the current position in this transaction without committing."""
@@ -242,13 +274,49 @@ class Transaction(Session):
     def call_procedure(self, name: str, binds: Mapping[str, object] | None = None) -> CallResult:
         """Call a standalone or packaged procedure on the transaction connection."""
         with self._operation() as conn, operation_cursor(conn) as cursor:
-            return routines.call(cursor, name, binds)
+            return self._call(cursor, name, binds, None)
 
     def call_function(
         self, name: str, return_type: BindType, binds: Mapping[str, object] | None = None
     ) -> CallResult:
         """Call a function with an explicit scalar return type in this transaction."""
         with self._operation() as conn:
-            result_type = routines.scalar_type(return_type)
+            result_type = (
+                return_type
+                if return_type is oracledb.DB_TYPE_CURSOR
+                else routines.scalar_type(return_type)
+            )
             with operation_cursor(conn) as cursor:
-                return routines.call(cursor, name, binds, return_type=result_type)
+                return self._call(cursor, name, binds, result_type)
+
+    def _call(
+        self,
+        cursor: oracledb.Cursor,
+        name: str,
+        binds: Mapping[str, object] | None,
+        return_type: BindType | None,
+    ) -> CallResult:
+        cursor.outputtypehandler = _number_type
+
+        if (
+            self._allowed_routines is not None
+            and oracle_identifier(name, max_parts=3).upper() not in self._allowed_routines
+        ):
+            raise BindError("Routine is outside this database allowlist")
+
+        def adopt(child: oracledb.Cursor, owner: ExitStack) -> RowStream:
+            child.outputtypehandler = _number_type
+            columns = tuple(Column(c.name, c.type_code) for c in child.description or ())
+            stream = RowStream(self, child, 100, columns, owner.pop_all())
+            self._streams.add(stream)
+            return stream
+
+        with timed(self._alias, "routine", self._slow_ms):
+            return routines.call(
+                cursor,
+                name,
+                binds,
+                return_type=return_type,
+                detach=lambda v: materialize(v, self._limit),
+                adopt=adopt,
+            )

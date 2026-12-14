@@ -4,10 +4,13 @@ from .config import DriverConfig, OracleConfig
 from .errors import (
     BatchError,
     BindError,
+    CallTimeoutError,
     CommitOutcomeUnknownError,
     ConfigurationError,
+    ConnectionConfigurationError,
     ConnectionError,
     ExecutionError,
+    IntegrityError,
     LifecycleError,
     NoDataError,
     OracleDbHelperError,
@@ -19,12 +22,29 @@ from .errors import (
 )
 from .helper import OracleDbHelper
 from .session import RowStream, Session, Transaction
-from .types import BatchRowError, CallResult, Column, DmlResult, InOut, Out, QueryResult, TypedIn
+from .telemetry import correlation_id
+from .types import (
+    BatchRowError,
+    CallResult,
+    Column,
+    DmlResult,
+    HealthStatus,
+    InOut,
+    Out,
+    PoolStats,
+    QueryResult,
+    TypedIn,
+)
 
 __all__ = [
     "BatchError",
     "BatchRowError",
     "BindError",
+    "CallTimeoutError",
+    "IntegrityError",
+    "HealthStatus",
+    "PoolStats",
+    "correlation_id",
     "CommitOutcomeUnknownError",
     "DmlResult",
     "TransactionError",
@@ -34,6 +54,7 @@ __all__ = [
     "Out",
     "InOut",
     "ConfigurationError",
+    "ConnectionConfigurationError",
     "ConnectionError",
     "DriverConfig",
     "ExecutionError",

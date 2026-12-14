@@ -19,3 +19,9 @@
 - TASK-15 uses a Transaction subtype of Session. Reads and writes share the borrowed connection and lower-level statement executors. Independent helper writes retain their original commit boundary.
 - TASK-16 adds explicit Oracle savepoint statements on the active transaction. Oracle owns the marks and their lifetime. A savepoint is for partial rollback during a healthy transaction; it cannot clear an earlier rollback-only failure.
 - TASK-17/18 use driver-native named arguments, scalar bind variables and an explicit function return type. The transaction owns the cursor and commit boundary for both procedures and functions. Character and raw OUT/IN OUT binds require a positive capacity. Routine and formal identifiers are validated before invoking PL/SQL.
+- TASK-19/20 keep REF CURSORs as transaction-owned streams and materialize bounded character/binary LOBs before release. Single-row DML RETURNING uses the existing Out descriptor and a separate DmlResult.outputs mapping.
+- TASK-21/22 preserve driver causes with sanitized error codes and allow bounded jittered retry only on the native pre-execution acquire boundary. No pool-wide wait settings change during a borrow.
+- TASK-23/24 use standard structured logs, context-local correlation IDs, per-database optional routine allowlists and explicit TCPS configuration for structured endpoints.
+- TASK-25 checks readiness through the existing alias pool, separates pool starvation from reachability failure, discards failed ping handles, and exposes pool statistics without opening new connections.
+- TASK-27–28 use a disposable, quota-limited schema inside the verified TASK-00 PDB. Real load tests exercise pool saturation and recovery without restarting Oracle. The application login receives no extra privileges.
+- TASK-30 retains 0.1.0 for internal validation until the deployment environment and factory release gates in RELEASE.md have been verified.

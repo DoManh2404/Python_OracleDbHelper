@@ -9,6 +9,7 @@ import pytest
 
 from oracle_db_helper import OracleConfig
 from oracle_db_helper.errors import (
+    ConnectionConfigurationError,
     ConnectionError,
     LifecycleError,
     PoolTimeoutError,
@@ -36,7 +37,7 @@ def test_pool_options_and_release(factory: Mock, owner: NativePool) -> None:
     params = factory.call_args.kwargs["params"]
     assert factory.call_args.args == ("TEST",)
     assert (params.min, params.max, params.increment) == (1, 4, 1)
-    assert (params.getmode, params.wait_timeout) == (oracledb.PoolGetMode.TIMEDWAIT, 5000)
+    assert (params.getmode, params.wait_timeout) == (oracledb.PoolGetMode.TIMEDWAIT, 2500)
     native = factory.return_value
     native.acquire.return_value.transaction_in_progress = True
     with owner.acquire() as conn:
@@ -74,7 +75,7 @@ def test_retry_failed_open_and_close(factory: Mock, owner: NativePool) -> None:
     [
         ("DPY-4005", PoolTimeoutError),
         ("ORA-24457", PoolTimeoutError),
-        ("ORA-01017", ConnectionError),
+        ("ORA-01017", ConnectionConfigurationError),
     ],
 )
 def test_acquire_failure(

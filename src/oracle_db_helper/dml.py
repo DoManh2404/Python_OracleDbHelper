@@ -5,9 +5,11 @@ from itertools import batched
 
 import oracledb
 
-from .errors import BatchError, BindError
+from .errors import BatchError, BindError, ExecutionError
+from .routines import bind_variable
 from .sql import named_binds, operation_cursor
-from .types import BatchRowError, DmlResult
+from .types import BatchRowError, DmlResult, Out, TypedIn
+from .values import materialize
 
 DML_VERBS = ("INSERT", "UPDATE", "DELETE", "MERGE")
 
@@ -18,11 +20,29 @@ def validate_batch_size(batch_size: int) -> None:
         raise ValueError("batch_size must be a positive integer")
 
 
-def execute(conn: oracledb.Connection, sql: str, binds: dict[str, object]) -> DmlResult:
+def execute(conn: oracledb.Connection, sql: str, binds: dict[str, object], limit: int) -> DmlResult:
     """Execute one validated statement without committing."""
     with operation_cursor(conn) as cursor:
-        cursor.execute(sql, binds)
-        return DmlResult(cursor.rowcount)
+        params = binds.copy()
+        outputs: dict[str, oracledb.Var] = {}
+        for key, value in binds.items():
+            if isinstance(value, (Out, TypedIn)):
+                var = bind_variable(cursor, value)
+                params[key] = var
+                if isinstance(value, Out):
+                    outputs[key] = var
+        cursor.execute(sql, params)
+        count = cursor.rowcount
+        if outputs and count > 1:
+            raise ExecutionError("RETURNING supports at most one affected row")
+        values: dict[str, object] = {}
+        if count:
+            for key, var in outputs.items():
+                returned = var.getvalue()
+                if not isinstance(returned, list) or len(returned) != 1:
+                    raise ExecutionError("Expected one DML RETURNING value")
+                values[key] = materialize(returned[0], limit)
+        return DmlResult(count, outputs=values)
 
 
 def execute_many(

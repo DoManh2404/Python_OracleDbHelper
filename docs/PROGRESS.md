@@ -21,7 +21,19 @@
 | 16 | Complete | Explicit savepoint/partial rollback statements on one lease, nested scope independence, invalid names and rollback-only behavior tested offline. |
 | 17 | Complete | Named scalar IN/OUT/IN OUT and typed NULL, package identifiers, sizes, failure and cleanup tested using mocked Oracle cursors. |
 | 18 | Complete | Explicit typed function results, SQL NULL, simultaneous named OUT values, thread/scope ownership and no retry. Combined suite 127 passed, Ruff and strict mypy clean. |
+| 19 | Complete | Multiple OUT cursors, empty sets, function return, adoption failures, close ordering and fetch failure covered by mocked driver tests. |
+| 20 | Complete | Unicode character/binary LOB materialization, limits, precision, timestamps, NULL, and single-row DML RETURNING covered offline. |
+| 21 | Complete | Code mapping, masking, chaining, timeout, integrity, configuration and commit ambiguity verified. |
+| 22 | Complete | Pre-execution acquire retry, jitter, time and attempt limits, unsafe replay prevention and recovery covered offline. |
+| 23 | Complete | Structured slow/error/normal logs, correlation, redaction and isolation from a failing log handler tested. |
+| 24 | Complete | Security review recorded in SECURITY_REVIEW.md. Validated identifiers, routine allowlist, bind usage, credentials and explicit TCPS parameters reviewed. |
+| 25 | Complete | Pool counters, repeated readiness, shutdown, timeout and failed-probe disposal tested. Combined suite 152 passed; Ruff and strict mypy clean. |
+| 26 | Complete | 155 offline passes, 94% branch-aware coverage, Ruff and strict mypy passed. |
+| 27 | Complete | Verified Thin CRUD, exact NUMBER, LOB, RETURNING, batch rollback, savepoint, procedure/function cursors and cleanup on Oracle Free 23.26.3.0.0. |
+| 28 | Complete | Pool of two, 144 reads across 1/2/4 threads, zero failures, timeout and recovery confirmed. See RELEASE.md for timings. |
+| 29 | Complete | Basic and station examples ran on the local schema. FastAPI readiness and lifespan passed an isolated smoke test. |
+| 30 | Complete locally | Internal 0.1.0 wheel/sdist, offline installation and build workflow. Hosted CI and factory acceptance are pending. |
 
-Next planned task is TASK-19, REF CURSOR.
+Roadmap ends at TASK-30. See [release validation and deployment gates](RELEASE.md).
 
 Local environment maintenance: moved the Oracle Compose project, account and connection scripts, secret directory and test venv to `infra/oracle-local/`. Verified the same healthy container and volume, the Thin Mode query on FREEPDB1, 63 unit tests, Ruff and strict mypy.

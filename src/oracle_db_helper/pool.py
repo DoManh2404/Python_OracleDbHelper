@@ -3,13 +3,23 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import isfinite
+from random import uniform
 from threading import Condition
+from time import monotonic
 
 import oracledb
 
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER, configure_params, initialize_driver, managed_connection
-from .errors import ConnectionError, LifecycleError, PoolTimeoutError, ShutdownTimeoutError
+from .errors import (
+    ConnectionError,
+    LifecycleError,
+    PoolTimeoutError,
+    ShutdownTimeoutError,
+    connection_error,
+    driver_code,
+)
+from .types import PoolStats
 
 
 class NativePool:
@@ -18,6 +28,7 @@ class NativePool:
     def __init__(self, config: OracleConfig, driver: DriverConfig = DEFAULT_DRIVER) -> None:
         self._config = config
         self._driver = driver
+        self._wait_ms = max(1, config.acquire_timeout_ms // config.acquire_attempts)
         self._condition = Condition()
         self._pool: oracledb.ConnectionPool | None = None
         self._opening = False
@@ -28,7 +39,10 @@ class NativePool:
     def open(self) -> None:
         """Create the native pool once; concurrent callers share the result."""
         with self._condition:
-            self._condition.wait_for(lambda: not self._opening or self._closing)
+            if not self._condition.wait_for(
+                lambda: not self._opening or self._closing, self._config.connect_timeout_s
+            ):
+                raise PoolTimeoutError("Timed out waiting for pool initialization")
             if self._closing:
                 raise LifecycleError("Pool is closing or closed")
             if self._pool is not None:
@@ -43,7 +57,8 @@ class NativePool:
                 max=cfg.pool_max,
                 increment=cfg.pool_increment,
                 getmode=oracledb.PoolGetMode.TIMEDWAIT,
-                wait_timeout=cfg.acquire_timeout_ms,
+                wait_timeout=self._wait_ms,
+                ping_timeout=cfg.call_timeout_ms,
             )
             configure_params(params, cfg)
             pool = oracledb.create_pool(cfg.dsn or cfg.tns_alias, params=params)
@@ -52,11 +67,44 @@ class NativePool:
                 if self._closing:
                     raise LifecycleError("Pool shutdown began during initialization")
         except oracledb.Error as exc:
-            raise ConnectionError("Cannot create Oracle pool") from exc
+            raise connection_error(exc, "Cannot create Oracle pool") from exc
         finally:
             with self._condition:
                 self._opening = False
                 self._condition.notify_all()
+
+    def statistics(self) -> PoolStats:
+        """Read a best-effort snapshot without opening a pool or borrowing a session."""
+        with self._condition:
+            if self._pool is not None and not self._disposing:
+                try:
+                    return PoolStats(self._pool.opened, self._pool.busy, self._config.pool_max)
+                except oracledb.Error:
+                    pass
+            return PoolStats(0, 0, self._config.pool_max)
+
+    def _acquire_native(self, pool: oracledb.ConnectionPool) -> oracledb.Connection:
+        attempts = self._config.acquire_attempts
+        deadline = monotonic() + self._config.acquire_timeout_ms / 1000
+        for attempt in range(attempts):
+            try:
+                return pool.acquire()
+            except oracledb.Error as exc:
+                code = driver_code(exc)
+                if code in {"DPY-4005", "ORA-24459", "ORA-24457"}:
+                    raise PoolTimeoutError("Oracle pool wait timed out") from exc
+                transient = code in {"DPY-4011", "ORA-03113", "ORA-03114", "ORA-12541"}
+                if not transient or attempt + 1 == attempts:
+                    raise connection_error(exc, "Cannot acquire pooled Oracle connection") from exc
+                delay = uniform(0, 0.025 * 2**attempt)
+                if monotonic() + delay + self._wait_ms / 1000 >= deadline:
+                    raise connection_error(exc, "Oracle acquire retry budget exhausted") from exc
+                with self._condition:
+                    if self._condition.wait_for(lambda: self._closing, delay):
+                        raise LifecycleError("Pool closed during acquire retry") from exc
+                if monotonic() + self._wait_ms / 1000 > deadline:
+                    raise connection_error(exc, "Oracle acquire retry budget exhausted") from exc
+        raise AssertionError("Unreachable acquire state")
 
     @contextmanager
     def acquire(self) -> Iterator[oracledb.Connection]:
@@ -68,13 +116,7 @@ class NativePool:
             self._leases += 1
 
         try:
-            try:
-                conn = pool.acquire()
-            except oracledb.Error as exc:
-                detail = exc.args[0] if exc.args else None
-                if getattr(detail, "full_code", None) in ("DPY-4005", "ORA-24459", "ORA-24457"):
-                    raise PoolTimeoutError("Oracle pool wait timed out") from exc
-                raise ConnectionError("Cannot acquire pooled Oracle connection") from exc
+            conn = self._acquire_native(pool)
 
             def finish(ready: bool) -> None:
                 if not ready:

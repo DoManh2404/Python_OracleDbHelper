@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .errors import ConfigurationError
+from .errors import BindError, ConfigurationError
+from .sql import oracle_identifier
 
 
 def _integer(name: str, value: int, minimum: int) -> None:
@@ -33,6 +34,13 @@ class OracleConfig:
     connect_timeout_s: int = 10
     acquire_timeout_ms: int = 5000
     call_timeout_ms: int = 30000
+    max_lob_size: int = 8 * 1024 * 1024
+    acquire_attempts: int = 2
+    slow_operation_ms: int = 1000
+    allowed_routines: frozenset[str] | None = None
+    protocol: Literal["tcp", "tcps"] = "tcp"
+    wallet_location: str | None = field(default=None, repr=False)
+    wallet_password: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         for name in ("user", "password"):
@@ -68,6 +76,37 @@ class OracleConfig:
         _integer("connect_timeout_s", self.connect_timeout_s, 1)
         _integer("acquire_timeout_ms", self.acquire_timeout_ms, 1)
         _integer("call_timeout_ms", self.call_timeout_ms, 1)
+        _integer("max_lob_size", self.max_lob_size, 1)
+        _integer("slow_operation_ms", self.slow_operation_ms, 1)
+        _integer("acquire_attempts", self.acquire_attempts, 1)
+        if self.acquire_attempts > 5:
+            raise ConfigurationError("acquire_attempts must be at most 5")
+        if self.allowed_routines is not None:
+            if not isinstance(self.allowed_routines, frozenset):
+                raise ConfigurationError("allowed_routines requires a frozenset of routine names")
+            try:
+                names = frozenset(
+                    oracle_identifier(name, max_parts=3).upper() for name in self.allowed_routines
+                )
+            except BindError as exc:
+                raise ConfigurationError("Invalid routine allowlist") from exc
+            object.__setattr__(self, "allowed_routines", names)
+        if self.protocol == "tcps" and self.host is None:
+            raise ConfigurationError("Explicit TCPS settings require a structured host target")
+        if self.protocol not in ("tcp", "tcps"):
+            raise ConfigurationError("Invalid transport protocol")
+        if self.wallet_location is not None and (
+            self.protocol != "tcps" or not self.wallet_location
+        ):
+            raise ConfigurationError("Wallet requires TCPS and a wallet location")
+        if self.wallet_location is not None and (
+            not isinstance(self.wallet_location, str) or not self.wallet_location.strip()
+        ):
+            raise ConfigurationError("Invalid wallet location")
+        if self.wallet_password is not None and not isinstance(self.wallet_password, str):
+            raise ConfigurationError("Invalid wallet password")
+        if self.wallet_password is not None and not self.wallet_location:
+            raise ConfigurationError("Wallet password requires a wallet location")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -1,10 +1,22 @@
 """Public exceptions for the Oracle database helper."""
 
+import re
+
+import oracledb
+
 from .types import BatchRowError
 
 
 class OracleDbHelperError(Exception):
     """Base class for helper errors."""
+
+    @property
+    def code(self) -> str | None:
+        """Return only a validated driver code, never the driver message."""
+        cause = self.__cause__
+        if isinstance(cause, OracleDbHelperError):
+            return cause.code
+        return driver_code(cause)
 
 
 class ConfigurationError(OracleDbHelperError, ValueError):
@@ -13,6 +25,16 @@ class ConfigurationError(OracleDbHelperError, ValueError):
 
 class ConnectionError(OracleDbHelperError):
     """A driver operation on a connection or pool failed."""
+
+
+class ConnectionConfigurationError(ConfigurationError, ConnectionError):
+    """Connection credentials or target configuration were rejected."""
+
+
+def connection_error(exc: oracledb.Error, message: str) -> ConnectionError:
+    if driver_code(exc) in {"ORA-01017", "ORA-28000", "ORA-12154", "DPY-4027", "DPI-1047"}:
+        return ConnectionConfigurationError("Oracle connection configuration was rejected")
+    return ConnectionError(message)
 
 
 class PoolTimeoutError(ConnectionError):
@@ -61,3 +83,41 @@ class BatchError(ExecutionError):
     def __init__(self, errors: tuple[BatchRowError, ...] = ()) -> None:
         super().__init__("Oracle batch execution failed")
         self.errors = errors
+
+
+def driver_code(exc: BaseException | None) -> str | None:
+    if not isinstance(exc, oracledb.Error) or not exc.args:
+        return None
+    detail = exc.args[0]
+    code = getattr(detail, "full_code", None)
+    if isinstance(code, str) and re.fullmatch(r"(?:ORA|DPI|DPY)-[0-9]{4,5}", code):
+        return code
+    number = getattr(detail, "code", None)
+    return f"ORA-{number:05d}" if type(number) is int and 0 < number <= 99999 else None
+
+
+class IntegrityError(ExecutionError):
+    """Oracle rejected a constraint violation."""
+
+
+class CallTimeoutError(ExecutionError):
+    """A database round trip exceeded its timeout."""
+
+
+class UnusableConnectionError(ConnectionError):
+    """Discard the handle after a failed liveness probe."""
+
+
+def execution_error(exc: oracledb.Error) -> ExecutionError:
+    code = driver_code(exc)
+    if isinstance(exc, oracledb.IntegrityError) or code in {
+        "ORA-00001",
+        "ORA-01400",
+        "ORA-02290",
+        "ORA-02291",
+        "ORA-02292",
+    }:
+        return IntegrityError("Oracle constraint violation")
+    if code in {"DPY-4024", "DPI-1067"}:
+        return CallTimeoutError("Oracle call timed out")
+    return ExecutionError("Oracle statement operation failed")

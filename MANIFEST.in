@@ -1,0 +1,7 @@
+include CHANGELOG.md
+recursive-include docs *.md
+recursive-include examples *.py
+recursive-include tests *.py
+include infra/oracle-local/compose.yaml
+include infra/oracle-local/README.md infra/oracle-local/.env.example
+include infra/oracle-local/check_connection.py infra/oracle-local/create-test-user.sh

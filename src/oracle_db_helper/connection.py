@@ -7,7 +7,13 @@ from threading import Lock
 import oracledb
 
 from .config import DriverConfig, OracleConfig
-from .errors import CommitOutcomeUnknownError, ConfigurationError, ConnectionError
+from .errors import (
+    CommitOutcomeUnknownError,
+    ConfigurationError,
+    ConnectionError,
+    UnusableConnectionError,
+    connection_error,
+)
 
 _mode_lock = Lock()
 DEFAULT_DRIVER = DriverConfig()
@@ -34,6 +40,10 @@ def configure_params(params: oracledb.ConnectParams, config: OracleConfig) -> No
         port=config.port,
         service_name=config.service_name,
         sid=config.sid,
+        protocol=config.protocol,
+        wallet_location=config.wallet_location,
+        wallet_password=config.wallet_password,
+        ssl_server_dn_match=True,
         tcp_connect_timeout=config.connect_timeout_s,
         thick_mode_dsn_passthrough=False,
     )
@@ -59,7 +69,10 @@ def managed_connection(
         raise
     finally:
         try:
-            finish(ready and not isinstance(primary, CommitOutcomeUnknownError))
+            finish(
+                ready
+                and not isinstance(primary, (CommitOutcomeUnknownError, UnusableConnectionError))
+            )
         except Exception as cleanup:
             if primary is None:
                 raise ConnectionError("Oracle connection cleanup failed") from cleanup
@@ -77,6 +90,6 @@ def standalone_connection(
         configure_params(params, config)
         conn = oracledb.connect(config.dsn or config.tns_alias, params=params)
     except oracledb.Error as exc:
-        raise ConnectionError("Cannot open standalone Oracle connection") from exc
+        raise connection_error(exc, "Cannot open standalone Oracle connection") from exc
     with managed_connection(conn, config, lambda ready: conn.close()) as borrowed:
         yield borrowed

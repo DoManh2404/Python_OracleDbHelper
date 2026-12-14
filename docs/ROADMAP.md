@@ -31,18 +31,18 @@
 - [x] TASK-16 — Savepoints
 - [x] TASK-17 — Stored Procedure
 - [x] TASK-18 — Oracle Function
-- [ ] TASK-19 — REF CURSOR
-- [ ] TASK-20 — Oracle Types & Returning
-- [ ] TASK-21 — Exception Handling
-- [ ] TASK-22 — Retry & Recovery
-- [ ] TASK-23 — Logging
-- [ ] TASK-24 — Security Review
-- [ ] TASK-25 — Health Check
-- [ ] TASK-26 — Unit Test Review
-- [ ] TASK-27 — Oracle Integration Test
-- [ ] TASK-28 — Concurrency & Reliability
-- [ ] TASK-29 — Documentation & Examples
-- [ ] TASK-30 — Packaging & Release
+- [x] TASK-19 — REF CURSOR
+- [x] TASK-20 — Oracle Types & Returning
+- [x] TASK-21 — Exception Handling
+- [x] TASK-22 — Retry & Recovery
+- [x] TASK-23 — Logging
+- [x] TASK-24 — Security Review
+- [x] TASK-25 — Health Check
+- [x] TASK-26 — Unit Test Review
+- [x] TASK-27 — Oracle Integration Test
+- [x] TASK-28 — Concurrency & Reliability
+- [x] TASK-29 — Documentation & Examples
+- [x] TASK-30 — Packaging & Release
 
 
 The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.

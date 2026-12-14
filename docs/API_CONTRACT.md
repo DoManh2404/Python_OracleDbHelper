@@ -1,8 +1,8 @@
 # Public contract
 
-This document records the TASK-02 design. PROGRESS.md identifies the implemented subset.
+Use OracleDbHelper for process-level pool ownership. Use a Session for reads and a Transaction for related writes. The table summarizes the public API. The sections below specify types and failure behavior.
 
-| Planned entry point | Contract |
+| Entry point | Contract |
 |---|---|
 | OracleDbHelper.open() / close(timeout) | Own pools. Close waits for leases up to its deadline. |
 | session(alias) / transaction(alias) | Synchronous context managers. Omit alias only for a single database. Each scope owns one connection. |
@@ -10,7 +10,7 @@ This document records the TASK-02 design. PROGRESS.md identifies the implemented
 | query(sql, binds) | One SELECT, ordered column metadata and rows of tuples, including duplicate column names. |
 | scalar(sql, binds) | First column of first row. No row raises NoDataError. SQL NULL returns None. |
 | stream(sql, binds, fetch_size) | Context-managed, batched iterator bound to the session. |
-| execute(sql, binds) | Transaction-only DML with rowcount and optional single-row RETURNING outputs. |
+| execute(sql, binds) | On the helper, independently committed DML. On a transaction, commit at scope exit. Returns rowcount and optional single-row RETURNING outputs. |
 | execute_many(sql, rows, batch_size) | Atomic across chunks, empty input returns zero. |
 | call_procedure(name, binds) | Transaction-only call with named OUT and IN OUT values. |
 | call_function(name, return_type, binds) | Typed return value and separate named outputs. |
@@ -41,7 +41,7 @@ Invalid values and conflicting fields raise ConfigurationError, a subtype of Ora
 
 DriverConfig defaults to Thin. For Thick, select mode="thick" and optionally supply lib_dir. The driver owns process mode selection, including conflicts with Oracle clients initialized elsewhere. ConfigurationError retains the original driver failure.
 
-The internal standalone_connection scope owns and closes its physical connection. NativePool owns a single native driver pool. Its acquire scope borrows a connection on behalf of the execution layer. That layer must use the handle synchronously on its owning thread, inside the scope. These primitives are internal; the application-facing session API remains scheduled work.
+The internal standalone_connection scope owns and closes its physical connection. NativePool owns a single native driver pool. Its acquire scope borrows a connection on behalf of the execution layer. That layer must use the handle synchronously on its owning thread, inside the scope. Applications borrow sessions using OracleDbHelper.session().
 
 Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health, rolls back pending work before release and drops an unusable handle. A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
 
@@ -121,3 +121,36 @@ with helper.transaction("mes") as tx:
 ```
 
 A caught driver error during either call marks the transaction rollback-only. The helper closes its cursor before returning and never retries the call.
+
+## TASK-19 and TASK-20 — Oracle results and ownership
+
+Declare a named OUT cursor with `Out(oracledb.DB_TYPE_CURSOR)`, or pass `oracledb.DB_TYPE_CURSOR` as the function return type. Each populated cursor becomes a RowStream in CallResult.outputs or CallResult.value. Consume its rows inside the transaction. Multiple cursors can be read independently. The scope closes all open streams before commit, rollback or release. Empty open cursors iterate zero rows. Scalar NULL remains None.
+
+```python
+with helper.transaction("mes") as tx:
+    result = tx.call_procedure("MES.PKG_REPORT.READ_RUN", {
+        "P_RUN": run_id,
+        "P_ROWS": Out(oracledb.DB_TYPE_CURSOR),
+    })
+    with result.outputs["P_ROWS"] as rows:
+        for row in rows:
+            process(row)
+```
+
+CLOB/NCLOB materialize as str and BLOB as bytes on the borrowed connection. OracleConfig.max_lob_size defaults to 8,388,608 per value, measured in Oracle LOB.size() units (bytes for BLOB and UCS-2 units for character LOBs). Values over the limit raise ExecutionError before reading the payload. This is a per-value limit; query() can still load many rows. NUMBER uses the existing int/Decimal conversion. Timestamp values retain the driver's representation. BFILE and Oracle object handles remain unsupported.
+
+For single-row DML RETURNING, include an Out descriptor in the bind mapping, for example `tx.execute("insert into t (v) values (:v) returning id into :key", {"v": v, "key": Out(int)})`. DmlResult.outputs holds the returned value by name, including None for a returned SQL NULL. Zero affected rows yields an empty output mapping. Multiple affected rows with declared OUT values raise ExecutionError and abort an independent write or mark the transaction rollback-only. Batch RETURNING is outside this contract.
+
+## TASK-21 and TASK-22 — Failures and retry
+
+OracleDbHelperError.code exposes a validated ORA, DPY or DPI identifier from the chained driver cause when available. Unknown codes retain the stage-specific exception and original cause. IntegrityError covers common constraint failures. CallTimeoutError covers DPY-4024 and DPI-1067. PoolTimeoutError covers exhausted pool waits. ConnectionConfigurationError covers rejected credentials and selected client/target configuration errors. A commit failure other than confirmed transaction rollback is conservatively treated as CommitOutcomeUnknownError and the handle is discarded.
+
+Only native pool acquire before application SQL is eligible for retry. OracleConfig.acquire_attempts is 1–5 (default 2). Only DPY-4011, ORA-03113, ORA-03114 and ORA-12541 are retried. Backoff uses full jitter, starting at 25 ms and doubling per retry. The native timed-wait slice is acquire_timeout_ms divided by the configured attempts (at least 1 ms). Pool exhaustion ends the request on its first timeout; transient retries require room for another slice within the overall acquire budget. Shutdown interrupts backoff. Active connection establishment, native ping and database calls have separate transport/call timeouts. Pool creation, fetches, SQL, routines and commits are never replayed by the helper.
+
+## TASK-23 through TASK-25 — Operations
+
+Configure handlers on the standard oracle_db_helper logger in the application. Use `with correlation_id(run_id)` for a nonsecret operation identifier. Structured records carry alias, operation, duration_ms, outcome, error_code and correlation_id. Normal operations use DEBUG, durations at or above OracleConfig.slow_operation_ms (default 1000) use WARNING and failed operations use ERROR. Acquire and query durations are measured separately. SQL, parameter values, DSN, passwords and exception tracebacks are omitted from library records.
+
+`helper.pool_stats(alias)` snapshots opened, busy and maximum without creating a pool. Counters default to zero for unavailable native statistics, with maximum retained from configuration. `helper.health_check(alias)` borrows and pings using the ordinary bounded pool. HealthStatus includes alias, healthy, latency_ms (including acquire and release), reason and pool statistics. Reasons are ok, pool_timeout, closed, configuration_error or database_unreachable. Ping failure discards the suspect handle. An unknown/ambiguous alias raises ConfigurationError. A closed helper or disabled alias reports closed. Readiness is point-in-time and checks connectivity only.
+
+Security controls, deployment assumptions and review limitations are recorded in SECURITY_REVIEW.md.

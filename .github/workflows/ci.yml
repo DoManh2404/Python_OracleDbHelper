@@ -1,0 +1,43 @@
+name: Python checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      local_integration:
+        description: Run on the configured TASK-00 runner
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m coverage run --branch --source=oracle_db_helper -m pytest -m 'not integration'
+      - run: python -m coverage report
+      - run: ruff check
+      - run: mypy
+      - run: python -m build
+  local-integration:
+    needs: offline
+    if: github.event_name == 'workflow_dispatch' && inputs.local_integration && github.ref_name == github.event.repository.default_branch
+    runs-on: [self-hosted, macOS, ARM64, oracle-helper-local]
+    environment: oracle-helper-local
+    env:
+      ORACLE_HELPER_LOCAL_TEST: '1'
+      ORACLE_HELPER_LOCAL_SECRET_FILE: ${{ vars.ORACLE_HELPER_LOCAL_SECRET_FILE }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -s "$ORACLE_HELPER_LOCAL_SECRET_FILE"
+      - run: python3 -m venv "$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - run: '"$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/python" -m pip install -e ".[dev]"'
+      - run: '"$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/python" -m pytest -q -s -m integration'

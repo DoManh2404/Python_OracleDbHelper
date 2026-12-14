@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 import oracledb
 
-from .errors import BindError, ExecutionError
+from .errors import BindError, ExecutionError, execution_error
 
 _FIRST_WORD = re.compile(r"(?>\s+|--[^\r\n]*|/\*.*?\*/)*([a-z]+)\b", re.I | re.S)
 
@@ -30,25 +30,33 @@ def named_binds(values: Mapping[str, object]) -> dict[str, object]:
 @contextmanager
 def operation_cursor(conn: oracledb.Connection) -> Iterator[oracledb.Cursor]:
     """Close the operation cursor and preserve any primary failure."""
-    cursor = None
+    try:
+        cursor = conn.cursor()
+    except oracledb.Error as exc:
+        raise execution_error(exc) from exc
+    with owned_cursor(cursor):
+        yield cursor
+
+
+@contextmanager
+def owned_cursor(cursor: oracledb.Cursor) -> Iterator[oracledb.Cursor]:
+    """Own an already allocated cursor, including an Oracle REF CURSOR."""
     failure: BaseException | None = None
     try:
         try:
-            cursor = conn.cursor()
             yield cursor
         except oracledb.Error as exc:
-            raise ExecutionError("Oracle statement operation failed") from exc
+            raise execution_error(exc) from exc
     except BaseException as exc:
         failure = exc
         raise
     finally:
-        if cursor is not None:
-            try:
-                cursor.close()
-            except oracledb.Error as exc:
-                if failure is None:
-                    raise ExecutionError("Oracle cursor cleanup failed") from exc
-                failure.add_note("Oracle cursor cleanup also failed")
+        try:
+            cursor.close()
+        except oracledb.Error as exc:
+            if failure is None:
+                raise ExecutionError("Oracle cursor cleanup failed") from exc
+            failure.add_note("Oracle cursor cleanup also failed")
 
 
 def oracle_identifier(name: str, *, max_parts: int = 1) -> str:

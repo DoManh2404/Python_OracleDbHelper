@@ -44,6 +44,7 @@ class DmlResult:
 
     rowcount: int
     errors: tuple[BatchRowError, ...] = ()
+    outputs: dict[str, object] = field(default_factory=dict, repr=False)
 
 
 type BindType = type | oracledb.DbType
@@ -80,3 +81,23 @@ class CallResult:
 
     value: object = field(repr=False)
     outputs: dict[str, object] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class PoolStats:
+    """Snapshot of native open and borrowed connections."""
+
+    opened: int
+    busy: int
+    maximum: int
+
+
+@dataclass(frozen=True, slots=True)
+class HealthStatus:
+    """Readiness at the time of a bounded local probe."""
+
+    alias: str
+    healthy: bool
+    latency_ms: float
+    reason: str
+    pool: PoolStats
