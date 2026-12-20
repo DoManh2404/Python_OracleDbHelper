@@ -35,6 +35,7 @@
 | 30 | Complete locally | Internal 0.1.0 wheel/sdist, offline installation and build workflow. Hosted CI and factory acceptance are pending. |
 | 31 | Complete | Application-owned transaction scopes, confirmed-commit cleanup error and thread ownership checks. |
 | 32 | Complete locally | Internal 0.2.0 built and verified offline and on FREEPDB1. |
+| 33 | Packages built | Windows x64 CPython 3.12 and 3.13. Native Windows validation pending. |
 
 See [release validation and deployment gates](RELEASE.md).
 
@@ -66,3 +67,10 @@ Local environment maintenance: moved the Oracle Compose project, account and con
 - Built wheel and sdist under dist/0.2.0. Verified package sources against both archives, SHA-256 for both artifacts and all six offline wheels, and pip check after a clean no-index install on macOS ARM64 with Python 3.13.18.
 - The installed wheel passed 159 offline tests and seven local integration tests using pytest from the dev venv. Oracle Free 23.26.3.0.0 Thin, driver 26.2.0. The four-thread run completed 48 reads at p95 1.85 ms with zero errors and zero busy sessions at the end.
 - The 0.1.0 bundle is retained. Hosted CI, Thick mode and factory acceptance remain pending.
+
+## TASK-33 · Windows compatibility and offline deployment
+
+- Generated separate 0.2.0 ZIPs and SHA-256 sidecars in dist/0.2.0/windows. Each archive includes six wheels, hash-pinned requirements, installer and Vietnamese operator instructions.
+- On macOS ARM64 both ZIPs passed checksum and CRC checks. Six PE binaries per package reported AMD64. Targeted pip install --dry-run --ignore-installed --no-index --require-hashes resolved both sets. A modified wheel failed hash validation in each set and the installer rejected the non-Windows host before creating a venv.
+- Development pytest passed 159 tests and skipped seven opt-in Oracle tests. Ruff passed and strict mypy passed on 27 files including deployment scripts.
+- A Windows CI matrix now builds, installs and tests each target. This checkout has no native Windows runner. Actual Windows installation, native DLL loading, Oracle connectivity and Thick mode remain unverified. No database was accessed for TASK-33.

@@ -45,6 +45,7 @@
 - [x] TASK-30 — Packaging & Release
 - [x] TASK-31 — Transaction Ownership & Reliability Hardening
 - [x] TASK-32 — Final API Review & Rebuild Release Package
+- [ ] TASK-33 — Windows x64 offline packages built. Native Windows execution pending.
 
 
 The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.

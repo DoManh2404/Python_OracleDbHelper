@@ -29,3 +29,5 @@
 - PostCommitCleanupError is separate from connection and transaction failures because the write is durable. Cross-thread scope completion aborts pending work.
 
 - TASK-32 uses internal version 0.2.0 to identify the change in transaction ownership. Keep the 0.1.0 artifacts separate and pair each application with its compatible wheel. Factory release approval remains pending.
+
+- TASK-33 targets standard CPython 3.12 and 3.13 on Windows x64 using the 0.2.0 helper wheel and separately pinned Windows dependencies. The station supplies Python. Each offline install targets a new venv and checks Thin import without opening a database. Thick deployments supply their own approved client.
