@@ -74,3 +74,9 @@ Local environment maintenance: moved the Oracle Compose project, account and con
 - On macOS ARM64 both ZIPs passed checksum and CRC checks. Six PE binaries per package reported AMD64. Targeted pip install --dry-run --ignore-installed --no-index --require-hashes resolved both sets. A modified wheel failed hash validation in each set and the installer rejected the non-Windows host before creating a venv.
 - Development pytest passed 159 tests and skipped seven opt-in Oracle tests. Ruff passed and strict mypy passed on 27 files including deployment scripts.
 - A Windows CI matrix now builds, installs and tests each target. This checkout has no native Windows runner. Actual Windows installation, native DLL loading, Oracle connectivity and Thick mode remain unverified. No database was accessed for TASK-33.
+
+## English documentation review
+
+- Translated the main README, changelog, original task prompts, roadmap milestones, Windows deployment guide and local Oracle guide. The original roadmap retains its historical status. Use docs/ROADMAP.md for current milestones.
+- Verified all 31 prompt titles and acceptance sections and compared the three guides' fenced code blocks with their originals. Preserved the multilingual Oracle test values.
+- Offline pytest passed 159 tests and skipped seven opt-in integration tests. Ruff and strict mypy passed. The English package output directory is dist/0.2.0/en.

@@ -1,15 +1,15 @@
 ## Roadmap
 
-| Phase | Task | Mốc đề xuất |
+| Phase | Task | Proposed milestone |
 |---|---|---|
-| Local environment | 00 | Đã cài |
+| Local environment | 00 | Installed |
 | Planning & Foundation | 01–04 | v0.1.0 |
 | Connection Management | 05–08 | v0.2.0 |
 | SQL Execution | 09–13 | v0.3.0 |
 | Transaction Management | 14–16 | v0.4.0 |
 | Oracle Advanced Features | 17–20 | v0.5.0 |
 | Enterprise Reliability | 21–25 | v0.6.0 |
-| Testing & Release | 26–30 | v0.9.0 → v1.0.0 nếu đạt |
+| Testing & Release | 26–30 | v0.9.0 → v1.0.0 if eligible |
 
 ## Checklist
 - [x] TASK-00 — Local Oracle Environment

@@ -1,11 +1,11 @@
-# OracleDbHelper 0.2.0 cho Windows x64
+# OracleDbHelper 0.2.0 for Windows x64
 
-Gói dành cho CPython x64 tiêu chuẩn đã cài sẵn, có venv và ensurepip. Chọn cp312 cho Python 3.12 hoặc cp313 cho Python 3.13. Mỗi ZIP chứa thư viện, driver Thin và toàn bộ wheel phụ thuộc. Python, ứng dụng MES và Oracle Client cho Thick được quản lý riêng.
+Install standard x64 CPython with venv and ensurepip first. Choose cp312 for Python 3.12 or cp313 for Python 3.13. Each ZIP includes the library, Thin driver and all required wheels. Manage Python, the MES application and any Oracle Client for Thick mode separately.
 
-## Cài tại trạm test
+## Install at a test station
 
-1. Chuyển ZIP và lấy mã SHA-256 từ nơi phát hành nội bộ đáng tin cậy. Trong PowerShell, chạy `Get-FileHash .\oracle_db_helper-0.2.0-cp313-win_amd64.zip -Algorithm SHA256` và đối chiếu trước khi giải nén.
-2. Giải nén vào thư mục mới. Mở PowerShell ở thư mục có install.py. Chạy một trong hai lệnh bên dưới tùy phiên bản. Có thể thay py bằng đường dẫn đầy đủ tới python.exe và bỏ tham số chọn phiên bản.
+1. Transfer the ZIP and obtain its SHA-256 checksum from a trusted internal release channel. In PowerShell, run `Get-FileHash .\oracle_db_helper-0.2.0-cp313-win_amd64.zip -Algorithm SHA256` with the matching filename. Compare the result before extraction.
+2. Extract into a fresh directory and open PowerShell in the directory containing install.py. Choose the command for your Python version. If using the full path to python.exe instead of py, omit the version selector.
 
 ```powershell
 py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-020-py313"
@@ -15,18 +15,18 @@ py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-020-py313"
 py -3.12 -I .\install.py "$env:LOCALAPPDATA\MES\odh-020-py312"
 ```
 
-3. Trình cài chỉ lấy wheel trong gói, kiểm tra hash, chạy pip check và import Thin. Khi thành công, dòng Interpreter in đường dẫn python.exe. Bước này chạy offline, không cần tài khoản Oracle.
-4. Để tích hợp vào ứng dụng, dùng venv mới đã kiểm tra đủ dependency của ứng dụng. Chuyển cấu hình khởi chạy sau khi xác minh trên trạm thử. Với dịch vụ Windows, chọn thư mục mà tài khoản dịch vụ có quyền đọc và chạy. Giữ lại cặp ứng dụng và venv cũ để khôi phục nếu cần.
+3. The installer uses only bundled wheels, verifies hashes, runs pip check and tests the Thin import. The Interpreter line shows the path to python.exe on success. Installation runs offline without an Oracle account.
+4. Verify all application dependencies in the new virtual environment. Switch the launch configuration after validation on a test station. For Windows services, choose a directory the service account can read and execute. Keep the previous application and virtual environment together for rollback.
 
-Nếu cài thất bại giữa chừng, giữ venv cũ và chọn đường dẫn mới cho lần thử lại. Khi hash sai, lấy lại gói. Khi thiếu DLL, kiểm tra đúng bản Python x64 và các runtime được nhà máy phê duyệt. Từng lệnh ghi cần nằm trong `with db.transaction() as tx`. Ứng dụng cung cấp cấu hình và thông tin xác thực. Chỉ kiểm tra kết nối với Oracle test được cấp phép.
+If installation stops midway, retain the old environment and retry with a fresh destination. Replace the bundle if a hash fails. For missing DLLs, verify x64 Python and the factory-approved runtimes. Enclose writes in `with db.transaction() as tx`. The application supplies configuration and credentials. Test connectivity only against an authorized Oracle test database.
 
-## Đóng gói từ repository
+## Build from the repository
 
-Tại thư mục gốc, dùng Python có pip và wheel 0.2.0 của TASK-32. Hai lệnh này tải wheel theo danh sách hash đã khóa và tạo ZIP trong dist/0.2.0/windows.
+From the repository root, use Python with pip and the TASK-32 wheel for 0.2.0. These commands download wheels using pinned hashes and create ZIP files in dist/0.2.0/windows.
 
 ```powershell
 python deploy/windows/bundle.py cp312 dist/0.2.0
 python deploy/windows/bundle.py cp313 dist/0.2.0
 ```
 
-Có thể thêm `--offline` kèm đường dẫn wheelhouse Windows tương ứng đã giải nén. Với bản build mới, kiểm tra lại SHA-256 của wheel thư viện trước khi phân phối.
+For an offline build, add `--offline` followed by the matching extracted Windows wheelhouse directory. Verify the helper wheel's SHA-256 before distributing a new build.

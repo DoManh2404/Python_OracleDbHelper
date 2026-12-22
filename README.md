@@ -1,10 +1,10 @@
 # Python_OracleDbHelper
 
-Thư viện đồng bộ cho ứng dụng MES và trạm test. Mỗi alias có một pool riêng. Một tiến trình có thể dùng chung helper giữa các luồng. Mỗi session, transaction và REF CURSOR chỉ được dùng trên luồng đã mở nó.
+A synchronous Oracle library for MES applications and test stations. Each database alias has its own connection pool. Threads in a process can share a helper. Use each session, transaction and REF CURSOR only on the thread that opened it.
 
-## Cài đặt và kiểm tra kết nối
+## Install and verify the connection
 
-Package nội bộ `oracle-db-helper` yêu cầu Python 3.12+ và `oracledb>=3.0`. Để phát triển, chạy từ thư mục repo với Python 3.12 trở lên:
+The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=3.0`. Run these commands from the repository root with Python 3.12 or later.
 
 ```sh
 python3 -m venv .venv-dev
@@ -12,15 +12,15 @@ python3 -m venv .venv-dev
 .venv-dev/bin/python -m pytest
 ```
 
-Thin là mặc định. Với Thick, truyền `DriverConfig(mode="thick", lib_dir=...)` lúc tạo helper, chuẩn bị Oracle Client đúng kiến trúc và chọn mode trước lần kết nối đầu tiên của tiến trình. Ma trận đã kiểm tra và hướng dẫn cài offline nằm trong [hướng dẫn phát hành](docs/RELEASE.md).
+Thin mode is the default. For Thick mode, install Oracle Client for your architecture and pass `DriverConfig(mode="thick", lib_dir=...)` when creating the helper. Choose the mode before the process opens its first connection. See the [release guide](docs/RELEASE.md) for tested configurations and offline installation.
 
-Cấp `ORACLE_USER`, `ORACLE_PASSWORD` và `ORACLE_DSN` cho tiến trình qua secret manager hoặc môi trường chạy. Ví dụ cho TASK-00 dùng DSN `127.0.0.1:1521/FREEPDB1`. Từ repo chạy `.venv-dev/bin/python -m examples.mes` để thử SELECT. Xem [cách quản lý Oracle local](infra/oracle-local/README.md).
+Supply `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` through your secret manager or runtime environment. For TASK-00, use `127.0.0.1:1521/FREEPDB1`. Run `.venv-dev/bin/python -m examples.mes` from the repository root to test a SELECT. See the [local Oracle guide](infra/oracle-local/README.md).
 
-Máy MES và trạm test dùng Windows x64 có thể cài offline với [hướng dẫn cho Python 3.12 và 3.13](deploy/windows/README.md).
+For Windows x64 MES computers and test stations, follow the [offline installation guide for Python 3.12 and 3.13](deploy/windows/README.md).
 
-## Chuyển từ 0.1.0 sang 0.2.0
+## Upgrade from 0.1.0 to 0.2.0
 
-Rà soát các chỗ gọi `db.execute()` và `db.execute_many()` trước khi nâng cấp. Mở transaction cho cả lệnh ghi đơn lẻ. Các lệnh gọi trực tiếp `db.execute()` và `db.execute_many()` bên ngoài transaction sẽ báo `TransactionError`. Trong transaction, hai hàm này dùng chung kết nối với `tx` trên cùng luồng và alias.
+Review calls to `db.execute()` and `db.execute_many()` before upgrading. Open a transaction even for a single write. Both methods raise `TransactionError` outside a transaction. Inside a transaction, they share the connection held by `tx` for the same thread and alias.
 
 ```python
 with db.transaction("mes") as tx:
@@ -30,22 +30,22 @@ with db.transaction("mes") as tx:
     )
 ```
 
-Thoát khối thành công sẽ commit một lần. Để hủy các dòng thành công của batch dùng `allow_partial=True`, hãy để ngoại lệ thoát khỏi khối. Khi nhận `PostCommitCleanupError`, Oracle đã xác nhận commit. Ghi nhận lỗi thu hồi kết nối và tránh gửi lại dữ liệu.
+A successful exit commits once. To reject the successful rows of a batch submitted with `allow_partial=True`, raise an exception and let it leave the block. If you receive `PostCommitCleanupError`, Oracle has confirmed the commit. Log the connection cleanup failure and avoid resubmitting the write.
 
-## Ví dụ sử dụng
+## Examples
 
-- [Query và transaction tại trạm test](examples/mes.py). Hàm ghi dùng hai bảng ứng dụng, `station_events(event_id PRIMARY KEY, voltage)` và `station_log(event_id)`. Một giao dịch ghi cả kết quả đo lẫn nhật ký. Trạm lưu event ID trước khi gửi. Nếu gặp `CommitOutcomeUnknownError`, đối soát ID bằng session mới trước khi quyết định xử lý tiếp.
-- [FastAPI](examples/fastapi_app.py). Cài riêng `fastapi` và `uvicorn` trong venv của web app. Từ repo chạy `uvicorn examples.fastapi_app:app` rồi gọi `GET /ready`. Mỗi worker sở hữu một helper. Endpoint đồng bộ chạy trên worker thread và trả HTTP 503 khi pool hoặc DB chưa sẵn sàng.
-- [API reference](docs/API_CONTRACT.md) mô tả binds, batch, streaming, routine, kiểu trả về, lỗi và vòng đời. [Thiết kế](docs/ARCHITECTURE.md) mô tả các thành phần.
+- [Test station query and transaction](examples/mes.py). The station saves an event ID before submitting a measurement. One transaction writes to `station_events(event_id PRIMARY KEY, voltage)` and `station_log(event_id)`. After `CommitOutcomeUnknownError`, check that ID in a new session before deciding how to proceed.
+- [FastAPI](examples/fastapi_app.py). Install `fastapi` and `uvicorn` in the web application's virtual environment. Run `uvicorn examples.fastapi_app:app` from the repository root and call `GET /ready`. Each worker owns a helper. The synchronous endpoint runs on a worker thread and returns HTTP 503 when the pool or database is unavailable.
+- The [API reference](docs/API_CONTRACT.md) covers binds, batches, streaming, routines, result types, errors and resource lifetimes. The [architecture guide](docs/ARCHITECTURE.md) describes the components.
 
-## Chẩn đoán
+## Troubleshooting
 
-| Triệu chứng | Cách kiểm tra |
+| Symptom | What to check |
 |---|---|
-| `pool_timeout` | Đọc `pool_stats(alias)`, so sánh busy với maximum, kiểm tra session/stream bị giữ lâu. |
-| Lỗi khi chọn Thin/Thick | Kiểm tra Oracle Client, kiến trúc và mode đã chọn trong tiến trình. Khởi động lại tiến trình khi đổi mode. |
-| Kết nối local thất bại | Kiểm tra Colima profile, trạng thái healthy của container, port và service FREEPDB1 theo hướng dẫn local. |
-| Kết quả commit chưa rõ | Đối soát bằng mã nghiệp vụ duy nhất. Phát lại DML có thể tạo kết quả trùng. |
-| Lỗi sau khi rời scope hoặc đổi luồng | Mở session trong luồng sử dụng và tiêu thụ REF CURSOR trước khi rời transaction. |
+| `pool_timeout` | Compare busy and maximum in `pool_stats(alias)`. Look for long-held sessions or streams. |
+| Thin or Thick initialization fails | Check Oracle Client, its architecture and the selected process mode. Restart the process to switch modes. |
+| Local connection fails | Check the Colima profile, container health, port and FREEPDB1 service in the local guide. |
+| Commit outcome unknown | Reconcile the unique business key. Repeating DML can create duplicates. |
+| Scope or thread error | Open the session on the thread that uses it. Consume REF CURSOR results before leaving the transaction. |
 
-Khi ghi log chẩn đoán, chỉ lưu mã lỗi, alias an toàn và correlation ID. Driver exception gốc có thể chứa thông tin nhạy cảm.
+Limit diagnostic logs to the error code, a safe alias and a correlation ID. The original driver exception may contain sensitive information.

@@ -1,8 +1,8 @@
-# Oracle 26ai Free Lite trên macOS ARM64
+# Oracle 26ai Free Lite on macOS ARM64
 
-Chạy lệnh từ thư mục chứa compose.yaml. Profile oracle-helper dùng 2 vCPU, RAM 4 GiB và data disk 30 GiB. Colima quản lý thêm root disk cho hệ điều hành. Khi bật máy, khởi động môi trường bằng tay.
+Run commands from the directory containing compose.yaml. The oracle-helper profile uses two vCPUs, 4 GiB RAM and a 30 GiB data disk. Colima also manages a root disk for the operating system. Start the environment manually after boot.
 
-## Khởi động và vận hành
+## Start, restart and stop
 
 ```sh
 cd ~/Documents/GitHub/Python_OracleDbHelper/infra/oracle-local
@@ -11,24 +11,24 @@ docker --context colima-oracle-helper compose up -d --wait --wait-timeout 600
 docker --context colima-oracle-helper compose ps
 ```
 
-Lần đầu với volume mới, chạy `./create-test-user.sh` sau khi database sẵn sàng. Chỉ chạy bước tạo user một lần. Script tạo mật khẩu ngẫu nhiên trong `secrets/test-password` với quyền 600 và cấp CREATE SESSION tại FREEPDB1. Dùng SQL*Plus qua xác thực hệ điều hành trong container cho tác vụ quản trị. Image tự sinh mật khẩu quản trị. Compose tắt lưu stdout của container để tránh lưu mật khẩu do image sinh trong log.
+For a fresh volume, run `./create-test-user.sh` once after the database is ready. It generates a random password in `secrets/test-password` with permissions 600 and grants CREATE SESSION in FREEPDB1. For administration, use SQL*Plus with OS authentication inside the container. The image generates the administrator password. Compose disables container output logging to keep it out of logs.
 
-Khởi động lại database bằng `docker --context colima-oracle-helper compose restart db`. Chờ healthy trước khi kết nối. Dừng và giải phóng RAM bằng hai lệnh sau. Volume giữ nguyên dữ liệu.
+Restart with `docker --context colima-oracle-helper compose restart db` and wait for healthy status before connecting. The following commands stop the database and release RAM while preserving volume data.
 
 ```sh
 docker --context colima-oracle-helper compose stop db
 colima stop oracle-helper
 ```
 
-## Kết nối
+## Connect
 
-DBeaver Community: chọn Oracle, host 127.0.0.1, port 1521, loại Service name, FREEPDB1, user ORACLE_HELPER_TEST, role Normal. Nhập mật khẩu từ file riêng hoặc dùng `pbcopy < secrets/test-password` rồi dán trong DBeaver. Xóa clipboard bằng `pbcopy < /dev/null`. DBeaver có thể yêu cầu tải JDBC driver ở lần đầu.
+In DBeaver Community, select Oracle, host 127.0.0.1, port 1521, service name FREEPDB1, user ORACLE_HELPER_TEST and role Normal. Enter the password from the private file or copy it with `pbcopy < secrets/test-password`, paste it and clear the clipboard with `pbcopy < /dev/null`. DBeaver may request a JDBC driver download on first use.
 
-Python: dùng `.venv/bin/python`, import oracledb, DSN `127.0.0.1:1521/FREEPDB1`, cùng user và mật khẩu. Chạy `.venv/bin/python check_connection.py` để xác minh Thin Mode. Tạo lại venv trên máy khác bằng Python 3 phù hợp và cài `oracledb` trong venv. File .env.example mô tả các trường kết nối cho ứng dụng.
+For Python, use `.venv/bin/python`, import oracledb and supply the same credentials with DSN `127.0.0.1:1521/FREEPDB1`. Run `.venv/bin/python check_connection.py` to verify Thin mode. On another machine, recreate the virtual environment with a compatible Python 3 interpreter and install `oracledb`. See .env.example for application connection fields.
 
-## Backup lạnh
+## Cold backup
 
-Đóng các phiên ứng dụng, chạy từ thư mục môi trường. Dừng sạch Oracle trước khi đọc volume. Bản sao gồm toàn bộ dữ liệu và cần bảo vệ như database. Giữ mật khẩu ứng dụng ở nơi an toàn riêng.
+Close application sessions and run the commands from the environment directory. Shut down Oracle cleanly before reading the volume. Protect the full backup as carefully as the database and store the application password separately.
 
 ```sh
 (
@@ -50,4 +50,4 @@ Python: dùng `.venv/bin/python`, import oracledb, DSN `127.0.0.1:1521/FREEPDB1`
 )
 ```
 
-Để diễn tập khôi phục, giải nén archive vào volume mới với quyền sở hữu file được bảo toàn, rồi khởi động image cùng phiên bản với volume đó trong môi trường riêng. Giữ volume đang dùng nguyên vẹn.
+To rehearse recovery, extract the archive into a new volume while preserving file ownership. Start the same image version with that volume in an isolated environment. Leave the active volume intact.
