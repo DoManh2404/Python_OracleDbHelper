@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -28,7 +29,9 @@ def db() -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
         patch.object(oracledb, "enable_thin_mode"),
         patch.object(oracledb, "create_pool") as create,
     ):
-        helper = OracleDbHelper({"mes": OracleConfig(user="app", password="fixture", dsn="local")})
+        helper = OracleDbHelper(
+            {"mes": OracleConfig(user="app", password="fixture", dsn="localhost:1521/local")}
+        )
         pool = create.return_value
         conn = pool.acquire.return_value
         cur = conn.cursor.return_value
@@ -275,7 +278,7 @@ def test_confirmed_commit_cleanup_failure(db: tuple[OracleDbHelper, Mock, Mock, 
 
 
 def test_helper_write_follows_innermost_alias_only() -> None:
-    config = OracleConfig(user="app", password="fixture", dsn="local")
+    config = OracleConfig(user="app", password="fixture", dsn="localhost:1521/local")
     first, second = Mock(), Mock()
     with (
         patch.object(oracledb, "enable_thin_mode"),
@@ -294,3 +297,112 @@ def test_helper_write_follows_innermost_alias_only() -> None:
         conn = pool.acquire.return_value
         conn.cursor.return_value.execute.assert_called_once_with(DML, {"id": value})
         conn.commit.assert_called_once()
+
+
+def test_task_isolation(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, first, _ = db
+    second = Mock()
+    second.transaction_in_progress = False
+    pool.acquire.side_effect = [first, second]
+
+    async def run() -> None:
+        with helper.transaction() as tx:
+            stream = tx.stream(SQL, {"id": 0})
+
+            async def worker() -> None:
+                with pytest.raises(TransactionError):
+                    helper.execute(DML)
+                with pytest.raises(ThreadOwnershipError):
+                    tx.query(SQL)
+                with pytest.raises(ThreadOwnershipError):
+                    tx.execute(DML)
+                with pytest.raises(ThreadOwnershipError):
+                    next(stream)
+                with pytest.raises(ThreadOwnershipError):
+                    stream.close()
+                with helper.transaction():
+                    helper.execute(DML, {"id": 2})
+                    await asyncio.sleep(0)
+
+            task = asyncio.create_task(worker())
+            await asyncio.sleep(0)
+            helper.execute(DML, {"id": 1})
+            await task
+
+    asyncio.run(run())
+    for i, conn in enumerate((first, second), 1):
+        conn.cursor.return_value.execute.assert_called_with(DML, {"id": i})
+        conn.commit.assert_called_once()
+
+
+def test_cancelled_task_rolls_back(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, conn, _ = db
+    conn.transaction_in_progress = True
+
+    async def worker() -> None:
+        with helper.transaction() as tx:
+            tx.execute(DML, {"id": 5})
+            await asyncio.Event().wait()
+
+    async def run() -> None:
+        task = asyncio.create_task(worker())
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    conn.rollback.assert_called_once()
+    conn.commit.assert_not_called()
+    pool.release.assert_called_once()
+
+
+def test_out_of_order_scope_exit(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, first, _ = db
+    second = Mock()
+    first.transaction_in_progress = second.transaction_in_progress = True
+    pool.acquire.side_effect = [first, second]
+    outer, inner = helper.transaction(), helper.transaction()
+    outer.__enter__().execute(DML, {"id": 1})
+    inner.__enter__().execute(DML, {"id": 2})
+    for scope in (outer, inner):
+        with pytest.raises(TransactionError):
+            scope.__exit__(None, None, None)
+    for conn in (first, second):
+        conn.commit.assert_not_called()
+        conn.rollback.assert_called_once()
+    with pytest.raises(TransactionError):
+        helper.execute(DML)
+
+
+def test_cancellation_requested_before_commit(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, _, conn, _ = db
+    conn.transaction_in_progress = True
+
+    async def work() -> None:
+        with helper.transaction() as tx:
+            tx.execute(DML, {"id": 10})
+            task = asyncio.current_task()
+            assert task is not None
+            task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(work())
+    conn.commit.assert_not_called()
+    conn.rollback.assert_called_once()
+
+
+def test_plain_session_task_ownership(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, _, _, cur = db
+
+    async def run() -> None:
+        with helper.session() as session:
+
+            async def misuse() -> None:
+                with pytest.raises(ThreadOwnershipError):
+                    session.scalar(SQL)
+
+            await asyncio.create_task(misuse())
+
+    asyncio.run(run())
+    cur.execute.assert_not_called()

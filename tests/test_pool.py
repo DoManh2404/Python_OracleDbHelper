@@ -29,13 +29,13 @@ def factory() -> Iterator[Mock]:
 
 @pytest.fixture
 def owner() -> NativePool:
-    return NativePool(OracleConfig(user="test", password="test", tns_alias="TEST"))
+    return NativePool(OracleConfig(user="test", password="test", dsn="localhost:1521/TEST"))
 
 
 def test_pool_options_and_release(factory: Mock, owner: NativePool) -> None:
     owner.open()
     params = factory.call_args.kwargs["params"]
-    assert factory.call_args.args == ("TEST",)
+    assert not factory.call_args.args and params.service_name == "TEST"
     assert (params.min, params.max, params.increment) == (1, 4, 1)
     assert (params.getmode, params.wait_timeout) == (oracledb.PoolGetMode.TIMEDWAIT, 2500)
     native = factory.return_value
@@ -198,3 +198,46 @@ def test_concurrent_close_honors_wait(factory: Mock, owner: NativePool) -> None:
             proceed.set()
         future.result(timeout=3)
     factory.return_value.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "pyo.max=7",
+        "pyo.min=0",
+        "pyo.increment=2",
+        "pyo.wait_timeout=333",
+        "transport_connect_timeout=60",
+        "pyo.ping_timeout=100",
+        "pyo.max=invalid",
+    ],
+)
+def test_dsn_override(factory: Mock, option: str) -> None:
+    cfg = OracleConfig(user="test", password="fixture", dsn=f"localhost:1521/test?{option}")
+    with pytest.raises(ConnectionConfigurationError):
+        NativePool(cfg).open()
+    factory.assert_not_called()
+
+
+def test_tns_resolution_and_actual_statistics(factory: Mock) -> None:
+    native = factory.return_value
+    native.opened, native.busy, native.max = 3, 1, 8
+    owner = NativePool(OracleConfig(user="test", password="fixture", tns_alias="TEST"))
+    with patch.object(oracledb.PoolParams, "parse_connect_string") as parse:
+        owner.open()
+        parse.assert_called_once_with("TEST")
+    assert owner.statistics().maximum == 8
+    native.max = 6
+    assert owner.statistics().maximum == 6
+    owner.close()
+
+
+def test_statistics_unavailable(factory: Mock, owner: NativePool) -> None:
+    owner.open()
+    type(factory.return_value).opened = PropertyMock(side_effect=oracledb.Error())
+    assert owner.statistics().opened == 0
+    owner.close()
+    with pytest.raises(ValueError):
+        owner.close(-1)
+    with pytest.raises(LifecycleError):
+        owner.open()

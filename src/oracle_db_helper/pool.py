@@ -12,6 +12,7 @@ import oracledb
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER, configure_params, initialize_driver, managed_connection
 from .errors import (
+    ConnectionConfigurationError,
     ConnectionError,
     LifecycleError,
     PoolTimeoutError,
@@ -61,7 +62,10 @@ class NativePool:
                 ping_timeout=cfg.call_timeout_ms,
             )
             configure_params(params, cfg)
-            pool = oracledb.create_pool(cfg.dsn or cfg.tns_alias, params=params)
+            target = cfg.dsn or cfg.tns_alias
+            if target:
+                self._parse_target(params, target)
+            pool = oracledb.create_pool(params=params)
             with self._condition:
                 self._pool = pool
                 if self._closing:
@@ -73,12 +77,42 @@ class NativePool:
                 self._opening = False
                 self._condition.notify_all()
 
+    @staticmethod
+    def _parse_target(params: oracledb.PoolParams, target: str) -> None:
+        """Resolve the DSN once and reject changes to pool and timeout policy."""
+        protected = (
+            "min",
+            "max",
+            "increment",
+            "getmode",
+            "wait_timeout",
+            "ping_timeout",
+            "tcp_connect_timeout",
+            "timeout",
+            "max_lifetime_session",
+            "ping_interval",
+            "retry_count",
+            "retry_delay",
+            "max_sessions_per_shard",
+            "ssl_server_dn_match",
+        )
+        expected = {name: getattr(params, name) for name in protected}
+        try:
+            params.parse_connect_string(target)
+        except (oracledb.Error, ValueError, OverflowError, TypeError) as exc:
+            raise ConnectionConfigurationError("Cannot parse Oracle pool target") from exc
+        for name, value in expected.items():
+            parsed = getattr(params, name)
+            values = parsed if isinstance(parsed, list) else [parsed]
+            if any(item != value for item in values):
+                raise ConnectionConfigurationError(f"Oracle target overrides {name}")
+
     def statistics(self) -> PoolStats:
         """Read a best-effort snapshot without opening a pool or borrowing a session."""
         with self._condition:
             if self._pool is not None and not self._disposing:
                 try:
-                    return PoolStats(self._pool.opened, self._pool.busy, self._config.pool_max)
+                    return PoolStats(self._pool.opened, self._pool.busy, self._pool.max)
                 except oracledb.Error:
                     pass
             return PoolStats(0, 0, self._config.pool_max)

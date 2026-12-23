@@ -68,6 +68,19 @@ class OracleConfig:
                 if self.port > 65535:
                     raise ConfigurationError("port must be <= 65535")
 
+        # Keep native integer fields and seconds-to-milliseconds conversions in range.
+        for name in (
+            "pool_min",
+            "pool_max",
+            "pool_increment",
+            "acquire_timeout_ms",
+            "call_timeout_ms",
+            "connect_timeout_s",
+        ):
+            maximum = 2_147_483 if name == "connect_timeout_s" else 2_147_483_647
+            value = getattr(self, name)
+            if type(value) is int and value > maximum:
+                raise ConfigurationError(f"{name} must be <= {maximum}")
         _integer("pool_min", self.pool_min, 0)
         _integer("pool_max", self.pool_max, 1)
         if self.pool_min > self.pool_max:

@@ -1,5 +1,6 @@
 """Database alias registry and ownership of application sessions."""
 
+from asyncio import Task
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from math import isfinite
@@ -23,14 +24,14 @@ from .errors import (
     driver_code,
 )
 from .pool import NativePool
-from .session import RowStream, Session, Transaction
+from .session import RowStream, Session, Transaction, current_task
 from .telemetry import timed
 from .types import DmlResult, HealthStatus, PoolStats
 
 
 class _ThreadTransactions(local):
     def __init__(self) -> None:
-        self.stack: list[tuple[str, Transaction]] = []
+        self.stacks: dict[Task[object] | None, list[tuple[str, Transaction]]] = {}
 
 
 class OracleDbHelper:
@@ -145,13 +146,23 @@ class OracleDbHelper:
                 slow_ms=cfg.slow_operation_ms,
                 allowed_routines=cfg.allowed_routines,
             )
-            stack = self._transactions.stack
-            stack.append((key, transaction))
+            stacks = self._transactions.stacks
+            owner = current_task()
+            stack = stacks.setdefault(owner, [])
+            entry = (key, transaction)
+            stack.append(entry)
             try:
                 with transaction._scope():
                     yield transaction
             finally:
-                stack.pop()
+                if stack[-1] is not entry:
+                    failure = TransactionError("Transaction scopes must close in reverse order")
+                    for _, pending in stack[stack.index(entry):]:
+                        if pending._failure is None:
+                            pending._failure = failure
+                stack.remove(entry)
+                if not stack:
+                    del stacks[owner]
             transaction._check_committable()
 
     @contextmanager
@@ -180,7 +191,7 @@ class OracleDbHelper:
 
     def _active_transaction(self, alias: str | None) -> Transaction:
         key = self._resolve(alias)
-        stack = self._transactions.stack
+        stack = self._transactions.stacks.get(current_task())
         if not stack or stack[-1][0] != key:
             raise TransactionError("Write requires an active transaction() for this alias")
         return stack[-1][1]

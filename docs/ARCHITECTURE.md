@@ -9,7 +9,7 @@ flowchart LR
   C --> O[(Oracle)]
 ```
 
-Applications own the helper lifecycle. One process uses one python-oracledb mode. Thin is the default. Thick initializes Oracle Client before opening the first pool. Each process creates its own pools. Publish a helper across threads, but confine each session and its streams to their borrowing thread.
+Applications own the helper lifecycle. One process uses one python-oracledb mode. Thin is the default. Thick initializes Oracle Client before opening the first pool. Each process creates its own pools. Publish a helper across threads, but confine each session and its streams to their borrowing thread and asyncio task. Each thread keeps a separate transaction stack per active task and releases it when the last scope exits.
 
 | Module | Responsibility |
 |---|---|

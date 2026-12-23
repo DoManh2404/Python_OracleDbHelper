@@ -38,7 +38,7 @@ def native() -> Iterator[Mock]:
         patch.object(oracledb, "create_pool") as create,
     ):
         pool = create.return_value
-        pool.opened, pool.busy = 2, 0
+        pool.opened, pool.busy, pool.max = 2, 0, 4
         pool.acquire.return_value.transaction_in_progress = False
         yield pool
 

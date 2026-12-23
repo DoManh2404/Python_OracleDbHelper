@@ -4,7 +4,7 @@ A synchronous Oracle library for MES applications and test stations. Each databa
 
 ## Install and verify the connection
 
-The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=3.0`. Run these commands from the repository root with Python 3.12 or later.
+The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=26.2.0`. Run these commands from the repository root with Python 3.12 or later.
 
 ```sh
 python3 -m venv .venv-dev

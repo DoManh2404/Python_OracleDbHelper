@@ -95,3 +95,55 @@ def test_sensitive_fields_hidden() -> None:
     for text in (repr(settings), str(settings), str(caught.value)):
         for marker in (settings.user, settings.password, "sensitive-target", "sensitive-alias"):
             assert marker not in text
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "pool_min",
+        "pool_max",
+        "pool_increment",
+        "connect_timeout_s",
+        "acquire_timeout_ms",
+        "call_timeout_ms",
+    ],
+)
+def test_native_boundaries(field: str) -> None:
+    maximum = 2_147_483 if field == "connect_timeout_s" else 2_147_483_647
+    options = {"pool_max": 2_147_483_647, field: maximum}
+    assert getattr(config(dsn="db", **options), field) == maximum
+    for value in (maximum + 1, 2**100):
+        with pytest.raises(ConfigurationError, match=field):
+            config(dsn="db", **{field: value})
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"allowed_routines": ["unsafe"]},
+        {"allowed_routines": frozenset({"bad-name"})},
+        {"protocol": "udp"},
+        {"wallet_location": "wallet"},
+        {"protocol": "tcps", "wallet_location": " "},
+        {"wallet_password": 42},
+        {"wallet_password": "fixture"},
+    ],
+)
+def test_reject_invalid_connection_policy(options: dict[str, Any]) -> None:
+    with pytest.raises(ConfigurationError):
+        config(host="localhost", service_name="test", **options)
+
+
+def test_dsn_cannot_replace_explicit_tcps_host() -> None:
+    with pytest.raises(ConfigurationError):
+        config(dsn="localhost:1521/test", protocol="tcps")
+
+
+@pytest.mark.parametrize(
+    "options", [{"mode": "invalid"}, {"lib_dir": "dir"}, {"mode": "thick", "lib_dir": " "}]
+)
+def test_driver_validation(options: dict[str, Any]) -> None:
+    from oracle_db_helper import DriverConfig
+
+    with pytest.raises(ConfigurationError):
+        DriverConfig(**options)

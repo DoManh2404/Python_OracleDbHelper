@@ -1,5 +1,6 @@
 """Thread-confined synchronous read operations on a borrowed Oracle connection."""
 
+import asyncio
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from decimal import Decimal
@@ -24,6 +25,14 @@ from .types import BindType, CallResult, Column, DmlResult, QueryResult, Row
 from .values import materialize
 
 
+def current_task() -> asyncio.Task[object] | None:
+    """Identify the active task without creating an event loop."""
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        return None
+
+
 def _number_type(cursor: oracledb.Cursor, metadata: oracledb.FetchInfo) -> oracledb.Var | None:
     if metadata.type_code in (oracledb.DB_TYPE_CLOB, oracledb.DB_TYPE_NCLOB, oracledb.DB_TYPE_BLOB):
         return cursor.var(metadata.type_code, arraysize=cursor.arraysize)
@@ -46,6 +55,7 @@ class Session:
     ) -> None:
         self._conn: oracledb.Connection | None = conn
         self._owner = current_thread()
+        self._task = current_task()
         self._alias = alias
         self._limit = max_lob_size
         self._slow_ms = slow_ms
@@ -71,8 +81,8 @@ class Session:
     def _connection(self) -> oracledb.Connection:
         if self._conn is None:
             raise SessionClosedError("Session has ended")
-        if current_thread() is not self._owner:
-            raise ThreadOwnershipError("Session belongs to another thread")
+        if current_thread() is not self._owner or current_task() is not self._task:
+            raise ThreadOwnershipError("Session belongs to another thread or task")
         return self._conn
 
     @contextmanager
@@ -239,6 +249,8 @@ class Transaction(Session):
         self._failure: BaseException | None = None
 
     def _check_committable(self) -> None:
+        if self._task is not None and self._task.cancelling():
+            raise asyncio.CancelledError
         if self._failure is not None:
             raise TransactionError("Transaction requires rollback") from self._failure
 

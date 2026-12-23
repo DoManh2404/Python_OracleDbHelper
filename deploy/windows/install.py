@@ -14,13 +14,16 @@ def main() -> None:
     root = Path(__file__).resolve().parent
     target = f"cp{sys.version_info.major}{sys.version_info.minor}"
     if (
-        sys.implementation.name != "cpython"
+        target not in {"cp312", "cp313"}
+        or sys.implementation.name != "cpython"
         or sysconfig.get_platform() != "win-amd64"
         or sysconfig.get_config_var("Py_GIL_DISABLED")
         or not (root / f"{target}.txt").is_file()
     ):
         parser.error("Use standard Windows x64 CPython matching the bundle name.")
 
+    requirement = (root / "requirements.txt").read_text(encoding="ascii").splitlines()[-1]
+    expected = requirement.split()[0].removeprefix("oracle-db-helper==")
     destination = args.destination.resolve()
     if destination.exists():
         parser.error("Choose a new venv directory. The destination already exists.")
@@ -45,13 +48,16 @@ def main() -> None:
     )
     subprocess.run([*pip, "check"], check=True)
     smoke = (
+        "import sys\n"
+        "from importlib.resources import files\n"
         "from importlib.metadata import version\n"
         "from oracle_db_helper import OracleDbHelper, PostCommitCleanupError\n"
         "import oracledb\n"
-        "assert version('oracle-db-helper') == '0.2.0' and oracledb.is_thin_mode()\n"
-        "print('OracleDbHelper 0.2.0, Thin, driver', oracledb.__version__)"
+        "assert version('oracle-db-helper') == sys.argv[1] and oracledb.is_thin_mode()\n"
+        "assert files('oracle_db_helper').joinpath('py.typed').is_file()\n"
+        "print('OracleDbHelper', sys.argv[1], 'Thin, driver', oracledb.__version__)"
     )
-    subprocess.run([str(python), "-I", "-c", smoke], check=True)
+    subprocess.run([str(python), "-I", "-c", smoke, expected], check=True)
     print("Interpreter:", python)
 
 

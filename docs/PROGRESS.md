@@ -80,3 +80,11 @@ Local environment maintenance: moved the Oracle Compose project, account and con
 - Translated the main README, changelog, original task prompts, roadmap milestones, Windows deployment guide and local Oracle guide. The original roadmap retains its historical status. Use docs/ROADMAP.md for current milestones.
 - Verified all 31 prompt titles and acceptance sections and compared the three guides' fenced code blocks with their originals. Preserved the multilingual Oracle test values.
 - Offline pytest passed 159 tests and skipped seven opt-in integration tests. Ruff and strict mypy passed. The English package output directory is dist/0.2.0/en.
+
+## 0.2.1 · DEV-001 through DEV-007
+
+- Implemented thread and task ownership, rollback on cancellation and invalid nesting, validated DSN policy, native pool counters, integer bounds, py.typed and metadata-driven packaging. Public call signatures are preserved.
+- Earlier runs exposed two stale tests (positional DSN and pinned package version), long lines and a packaging variable type conflict. Corrected these and reran checks.
+- Python 3.12.16 and 3.13.18 each passed 194 offline tests with seven opt-in skips and 96.61% branch-aware coverage. Both ran seven integration tests successfully on local Oracle 23.26.3.0.0 Thin, including separate-session rollback after a duplicate insert. Python 3.12 used the installed wheel for the final rerun.
+- Ruff and strict mypy passed, including packaging scripts. A separate Python 3.12 consumer passed strict mypy using the installed wheel. Minimum and latest driver resolution both selected 26.2.0.
+- Source archive, typed wheel, macOS ARM64 Python 3.13 wheelhouse and Windows x64 cp312/cp313 ZIPs are in dist/0.2.1. Offline pip target checks accepted both bundles and rejected modified wheels. Windows native installation remains open under TASK-33. The CI matrix has been updated but has not run on hosted runners.

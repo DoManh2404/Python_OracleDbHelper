@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 · Internal build
+
+- Require oracledb 26.2.0 or later and ship inline type information.
+- Isolate transactions by thread and asyncio task. Reject out-of-order completion and pending cancellation.
+- Reject conflicting DSN settings and oversized configuration values. Report live pool limits.
+- Derive Windows bundle versions from project metadata and verify wheel integrity.
+
 ## 0.2.0 · Internal build · 2026-12-14
 
 - Applications must open a transaction before calling helper methods for single or batch writes. See the migration guide in the README.

@@ -1,4 +1,8 @@
-# Internal release candidate 0.2.0
+# Internal release candidate 0.2.1
+
+## Upgrade from 0.2.0
+
+Use oracledb 26.2.0 or later. Remove DSN options that conflict with pool configuration. Within asyncio, open each session and transaction in its owning task and close nested scopes in reverse order. The API remains synchronous. See the [Windows installation guide](../deploy/windows/README.md) for offline validation.
 
 ## Migration from 0.1.0
 
@@ -27,17 +31,17 @@ For integration, start the TASK-00 profile, provision the local test account and
 On a connected staging machine matching the destination OS, architecture and Python version, activate the development venv. Build the sdist and wheel, then collect binary dependencies for that target:
 
 ```sh
-python -m build --outdir dist/0.2.0
-python -m pip download --only-binary=:all: --dest dist/0.2.0/wheelhouse \
-    dist/0.2.0/oracle_db_helper-0.2.0-py3-none-any.whl 'oracledb==26.2.0'
-(cd dist/0.2.0/wheelhouse && shasum -a 256 *.whl > SHA256SUMS)
+python -m build --outdir dist/0.2.1
+python -m pip download --only-binary=:all: --dest dist/0.2.1/wheelhouse \
+    dist/0.2.1/oracle_db_helper-0.2.1-py3-none-any.whl 'oracledb==26.2.0'
+(cd dist/0.2.1/wheelhouse && shasum -a 256 *.whl > SHA256SUMS)
 ```
 
 Transfer the wheelhouse through your approved distribution channel. Verify its manifest against the one from staging. In a new venv on the station:
 
 ```sh
 (cd wheelhouse && shasum -a 256 -c SHA256SUMS)
-python -m pip install --no-index --find-links=wheelhouse oracle-db-helper==0.2.0
+python -m pip install --no-index --find-links=wheelhouse oracle-db-helper==0.2.1
 python -m pip check
 python -I -c "import oracle_db_helper; from importlib.metadata import version; print(version('oracle-db-helper'))"
 ```
@@ -46,7 +50,7 @@ The helper wheel is pure Python. Driver and cryptography wheels are target-speci
 
 ## Release gates
 
-- Offline review covered helpers, alias pools, session/transaction ownership, binds, routines, errors, retry, telemetry and result materialization. The offline suite passed 159 cases. Branch-aware coverage was 94% (997 statements, 39 missed, 270 branches, 31 partial). Seven local integration tests passed separately, including the station example, rollback after a duplicate key and rejection of partial batch results.
+- Offline review covered helpers, alias pools, session/transaction ownership, binds, routines, errors, retry, telemetry and result materialization. The offline suite passed 194 cases on Python 3.12 and 3.13. Branch-aware coverage on Python 3.13 was 96.61%. Seven local integration tests passed separately, including the station example, rollback after a duplicate key and rejection of partial batch results.
 - The TASK-29 FastAPI example was smoke-tested with a test client and a simulated helper for lifespan, readiness and HTTP 503. The library has no FastAPI runtime dependency.
 - CI runs unit tests, Ruff, strict mypy and build for Python 3.12 and 3.13. Hosted CI and the protected runner require execution in the repository's GitHub environment.
 - Before approving 1.0, record actual factory Oracle version, driver/client versions, OS, authentication/TLS, schema grants and representative routines. Repeat the integration suite on an authorized staging equivalent, including Thick if deployed, multi-database routing, station load, sustained duration, rollback/reconciliation and operational sign-off.

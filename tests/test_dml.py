@@ -24,7 +24,9 @@ def db() -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
         patch.object(oracledb, "enable_thin_mode"),
         patch.object(oracledb, "create_pool") as create,
     ):
-        helper = OracleDbHelper({"mes": OracleConfig(user="app", password="fixture", dsn="local")})
+        helper = OracleDbHelper(
+            {"mes": OracleConfig(user="app", password="fixture", dsn="localhost:1521/local")}
+        )
         pool = create.return_value
         conn = pool.acquire.return_value
         cursor = conn.cursor.return_value

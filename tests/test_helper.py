@@ -17,7 +17,7 @@ from oracle_db_helper import (
 
 
 def config(alias: str) -> OracleConfig:
-    return OracleConfig(user="test", password="fixture", tns_alias=alias)
+    return OracleConfig(user="test", password="fixture", dsn=f"localhost:1521/{alias}")
 
 
 @pytest.fixture
@@ -44,9 +44,9 @@ def test_lazy_isolation_and_alias_close(factory: Mock) -> None:
             pytest.fail("unknown or ambiguous alias")
     factory.assert_not_called()
     with helper.session("two"):
-        assert factory.call_args.args == ("two",)
+        assert factory.call_args.kwargs["params"].service_name == "two"
         with helper.session("one"):
-            assert factory.call_args.args == ("one",)
+            assert factory.call_args.kwargs["params"].service_name == "one"
         helper.close_alias("one")
         first.close.assert_called_once()
         second.close.assert_not_called()
@@ -106,8 +106,8 @@ def test_slow_alias_does_not_block_other_alias(factory: Mock) -> None:
 
     started, proceed = Event(), Event()
 
-    def create(dsn: str, *, params: object) -> Mock:
-        if dsn == "slow":
+    def create(*, params: oracledb.PoolParams) -> Mock:
+        if params.service_name == "slow":
             started.set()
             assert proceed.wait(5)
         return Mock()
@@ -129,3 +129,14 @@ def test_slow_alias_does_not_block_other_alias(factory: Mock) -> None:
             proceed.set()
         pending.result(timeout=5)
     helper.close()
+
+
+def test_invalid_shutdown_budget() -> None:
+    helper = OracleDbHelper({"mes": config("MES")})
+    with pytest.raises(ValueError):
+        helper.close_alias("mes", float("inf"))
+    with pytest.raises(ValueError):
+        helper.close(-1)
+    helper.close()
+    with pytest.raises(LifecycleError):
+        helper.open()

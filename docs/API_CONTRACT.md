@@ -156,3 +156,11 @@ Configure handlers on the standard oracle_db_helper logger in the application. U
 `helper.pool_stats(alias)` snapshots opened, busy and maximum without creating a pool. Counters default to zero for unavailable native statistics, with maximum retained from configuration. `helper.health_check(alias)` borrows and pings using the ordinary bounded pool. HealthStatus includes alias, healthy, latency_ms (including acquire and release), reason and pool statistics. Reasons are ok, pool_timeout, closed, configuration_error or database_unreachable. Ping failure discards the suspect handle. An unknown/ambiguous alias raises ConfigurationError. A closed helper or disabled alias reports closed. Readiness is point-in-time and checks connectivity only.
 
 Security controls, deployment assumptions and review limitations are recorded in SECURITY_REVIEW.md.
+
+## 0.2.1 compatibility and ownership
+
+The minimum driver is oracledb 26.2.0. The installed package includes py.typed. Pool sizes, increments and millisecond timeout fields accept at most 2,147,483,647. The transport timeout accepts at most 2,147,483 seconds. Existing lower bounds apply.
+
+A pool resolves its DSN or TNS alias once before opening. Conflicting pool limits, wait mode, timeout, retry and server DN matching settings raise ConnectionConfigurationError before pool creation. While open, pool_stats reports the native pool maximum.
+
+Each session, transaction and stream belongs to its opening thread and asyncio task. Helper writes select the innermost transaction for that owner. Closing nested transactions out of order invalidates the affected scopes. Each rolls back on exit. Cancellation escaping a transaction or pending at commit prevents commit. Driver calls remain synchronous.

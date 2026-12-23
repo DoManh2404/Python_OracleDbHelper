@@ -28,7 +28,7 @@ def db() -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
         patch.object(oracledb, "create_pool") as create,
     ):
         helper = OracleDbHelper(
-            {"mes": OracleConfig(user="fixture", password="fixture", dsn="local")}
+            {"mes": OracleConfig(user="fixture", password="fixture", dsn="localhost:1521/local")}
         )
         pool = create.return_value
         conn = pool.acquire.return_value
