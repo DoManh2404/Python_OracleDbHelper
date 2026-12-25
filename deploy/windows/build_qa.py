@@ -59,6 +59,8 @@ def main() -> None:
                 archive.write(file, file.name)
             for file in (
                 ROOT / "pyproject.toml",
+                ROOT / "examples" / "__init__.py",
+                ROOT / "examples" / "mes_runs.py",
                 HERE / "bundle.py",
                 *sorted((ROOT / "tests").glob("test_*.py")),
             ):

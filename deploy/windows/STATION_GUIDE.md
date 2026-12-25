@@ -6,7 +6,7 @@ Use PowerShell and standard x64 CPython 3.12 or 3.13 with venv and ensurepip. In
 |---|---|
 | `cp312-win_amd64.zip` | Persistent installation for Python 3.12 |
 | `cp313-win_amd64.zip` | Persistent installation for Python 3.13 |
-| `QA-win_amd64.zip` | Both installers, checksums, pytest and 228 offline tests |
+| `QA-win_amd64.zip` | Both installers, checksums, pytest and the offline test suite |
 
 ## 1. Verify and extract
 
@@ -38,7 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw "Check qa-313.log" }
 Get-Content .\qa-313.log -Tail 8
 ```
 
-Expect `228 passed` and a final line starting with `PASS cp312` or `PASS cp313`. The verifier checks the inner ZIP, creates a temporary environment, installs offline and runs pip check. It verifies version 0.2.2, Thin mode and py.typed, runs pytest and confirms that pip rejects a modified wheel copy. It cleans up the temporary environment on exit. No Oracle account is required. Use a fresh extraction for each acceptance run.
+Expect all bundled tests to pass (228 in the original kit, 245 with DEV-011) and a final line starting with `PASS cp312` or `PASS cp313`. The verifier checks the inner ZIP, creates a temporary environment, installs offline and runs pip check. It verifies version 0.2.2, Thin mode and py.typed, runs pytest and confirms that pip rejects a modified wheel copy. It cleans up the temporary environment on exit. No Oracle account is required. Use a fresh extraction for each acceptance run.
 
 ## 3. Install for ongoing use
 

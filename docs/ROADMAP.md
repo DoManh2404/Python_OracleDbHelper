@@ -2,10 +2,14 @@
 
 [Documentation](README.md) · [Test evidence](PROGRESS.md) · [Release gates](RELEASE.md#release-gates)
 
+## MES reference implementation
+
+- [x] DEV-011 — [Duplicate prevention and reconciliation](MES_RECONCILIATION.md) verified on local Oracle.
+
 ## Open work
 
 - [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. 0.2.2 installers and offline QA kit built. Verify both kits, rollback and Oracle connectivity at a test station.
-- [ ] DEV-011 — Agree on request identity, retest and reconciliation with MES and station owners.
+- [ ] Confirm factory-specific authorization, retention and retest rules before deployment.
 - [ ] DEV-012 to DEV-014 — Verify pooled session isolation, connection budgets and monitoring. Build the minimal DEV-016 flow alongside this work.
 - [ ] DEV-015 and DEV-017 — Test recovery and apply the approved offline policy. Include queue recovery only where permitted.
 - [ ] DEV-018 and DEV-016 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.

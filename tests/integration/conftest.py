@@ -10,6 +10,7 @@ from pathlib import Path
 import oracledb
 import pytest
 
+from examples.mes_runs import SCHEMA
 from oracle_db_helper import OracleConfig, OracleDbHelper
 
 LOCAL = Path(__file__).resolve().parents[2] / "infra" / "oracle-local"
@@ -95,6 +96,8 @@ def local_config() -> Iterator[OracleConfig]:
             )
             c.execute("create table station_events (event_id number primary key, voltage number)")
             c.execute("create table station_log (event_id number)")
+            for statement in SCHEMA:
+                c.execute(statement)
             c.execute("""create procedure list_samples(p_rows out sys_refcursor) as
                          begin open p_rows for select id, val from samples order by id; end;""")
             c.execute("""create function get_samples return sys_refcursor as r sys_refcursor;

@@ -49,6 +49,8 @@ Avoid holding a transaction across `yield`. Generators on one thread and asyncio
 
 ## Examples
 
+- [MES duplicate prevention and reconciliation](docs/MES_RECONCILIATION.md). Use the application example for scoped starts, atomic finalization, read-only receipt lookup and authorized retests.
+
 - [Test station query and transaction](examples/mes.py). The station saves an event ID before submitting a measurement. One transaction writes to `station_events(event_id PRIMARY KEY, voltage)` and `station_log(event_id)`. After `CommitOutcomeUnknownError`, check that ID in a new session before deciding how to proceed.
 - [FastAPI](examples/fastapi_app.py). Install `fastapi` and `uvicorn` in the web application's virtual environment. Run `uvicorn examples.fastapi_app:app` from the repository root and call `GET /ready`. Each worker owns a helper. The synchronous endpoint runs on a worker thread and returns HTTP 503 when the pool or database is unavailable.
 - The [API reference](docs/API_CONTRACT.md) covers binds, batches, streaming, routines, result types, errors and resource lifetimes. The [architecture guide](docs/ARCHITECTURE.md) describes the components.

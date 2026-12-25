@@ -12,6 +12,7 @@ Start with the [installation and usage examples](../README.md). The library owns
 | Handle empty rows, SQL NULL or large results | [Queries](API_CONTRACT.md#queries-and-row-mapping) and [streams](API_CONTRACT.md#streaming) |
 | Write a batch or recover from a failed commit | [Transactions](API_CONTRACT.md#transactions-and-writes) and [failure handling](API_CONTRACT.md#failures-and-retry) |
 | Call a stored routine | [PL/SQL](API_CONTRACT.md#procedures-and-functions) and [Oracle results](API_CONTRACT.md#oracle-results) |
+| Prevent duplicate station results | [MES reconciliation](MES_RECONCILIATION.md) |
 | Review ownership, retry or session state | [Architecture](ARCHITECTURE.md) · [Security review](SECURITY_REVIEW.md) · [Decisions](DECISIONS.md) |
 | Run checks and prepare a build | [Release guide](RELEASE.md) · [Windows packaging](../deploy/windows/README.md) |
 | Verify a Windows x64 installation | [Station guide](../deploy/windows/STATION_GUIDE.md) · [SHA-256](PROGRESS.md#windows-kits) |
@@ -19,7 +20,7 @@ Start with the [installation and usage examples](../README.md). The library owns
 
 ## Repository planning
 
-For [open work](ROADMAP.md#open-work), see `docs/OracleDbHelper_MES_Plan.md` in the repository. This internal plan is excluded from source distributions. It records the completed 0.2.2 checks and outstanding station work. DEV-011 through DEV-018 are proposed work packages awaiting stakeholder confirmation and testing.
+For [open work](ROADMAP.md#open-work), see `docs/OracleDbHelper_MES_Plan.md` in the repository. This internal plan is excluded from source distributions. It records the completed 0.2.2 checks and outstanding station work. DEV-011 has a tested application example. DEV-012 through DEV-018 are proposed work packages awaiting stakeholder confirmation and testing.
 
 ## Historical reference
 

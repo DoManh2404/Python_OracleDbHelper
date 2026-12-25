@@ -2,6 +2,8 @@
 
 ## 0.2.2 · Internal build
 
+- DEV-011 adds an application example for idempotent MES starts, result reconciliation and retests, with offline and Oracle tests. The helper API is unchanged.
+
 - DEV-008 adds opt-in `strict_transaction=True` to reject implicit single and batch writes across overlapping transactions. The default keeps 0.2.1 routing. Use explicit transaction handles when generators interleave.
 - DEV-009 rejects shutdown timeouts outside `[0, threading.TIMEOUT_MAX]`, including NaN, before disabling a helper, alias or pool.
 - DEV-010 aligns contributor and release guidance and extends regression coverage for interleaved transactions and shutdown boundaries.

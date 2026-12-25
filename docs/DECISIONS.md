@@ -61,3 +61,5 @@ These entries describe 0.1.0 and its migration. Since 0.2.0, helper writes requi
 - TASK-11 and TASK-15 originally allowed independent helper writes with their own commit boundaries. TASK-31 transferred ownership to the application.
 - TASK-12 originally restricted partial success to independent batches. Today `tx.execute_many(..., allow_partial=True)` leaves accepted rows pending until the transaction exits.
 - TASK-30 and TASK-32 kept the 0.1.0 artifacts separate when the transaction contract changed in 0.2.0. Restore a compatible application and wheel together.
+
+- DEV-011 keeps MES identities and SQL in the application example. Use separate unique start and result keys, one current run per route, operation and SN, and one immutable receipt per run. The reference case records one integer microvolt reading. Only an authorized same-station retest may advance a completed predecessor. Read-only lookup returns None for an unconfirmed request. Unknown commit outcomes never cause automatic DML replay. Factory policy remains with the application owner.

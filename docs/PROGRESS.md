@@ -7,6 +7,7 @@
 | Scope | Result | Evidence |
 |---|---|---|
 | DEV-008 to DEV-010 | Complete on Python 3.12 and 3.13 | [228 offline tests and 8 Oracle Thin tests per interpreter](#acceptance-review) |
+| DEV-011 | Reference application verified locally | [Concurrency and reconciliation](#dev-011) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
 | TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
@@ -76,3 +77,11 @@ The following results predate the expanded DEV-010 suite. They are retained for 
 - uv 0.13.14 passed `uv lock --check`, clean `uv sync --locked` and dependency checks on Python 3.12.16 and 3.13.18. The initial sandbox cache lock failed and the authorized retry succeeded. On each interpreter the [release checks](RELEASE.md#reproduce-the-checks) passed 228 offline tests with eight integration cases deselected, 96.62% branch-aware coverage, Ruff and strict mypy (30 files). The default 3.13 pytest run skipped eight opt-in cases. Separate minimum and latest driver runs each passed 228 tests on both interpreters. Both resolved to oracledb 26.2.0.
 - Each locked environment passed eight separate Oracle Thin integration tests against local FREEPDB1, Oracle 23.26.3.0.0. Coverage included independent rollback observation, interleaved commits, routines, cursors, LOBs, batch handling and concurrency. Restored the initially stopped TASK-00 container and Colima profile.
 - Temporary wheel and sdist builds succeeded on both versions. Both pip-installed wheels exposed py.typed and passed pip check and 228 extracted QA tests on macOS. Both Windows runtime ZIPs and the combined QA ZIP passed checksums. Offline pip dry runs targeting Windows accepted both dependency sets and rejected modified wheels. Existing release artifacts were preserved. Hosted Actions and physical Windows execution remain unverified for DEV-019.
+
+## DEV-011
+
+- Implemented [MES duplicate prevention and reconciliation](MES_RECONCILIATION.md) in the application examples. The installed helper API, dependency range and version remain unchanged. All four reference acceptance criteria passed locally. Factory permissions, retention, cancellation policy and measurement requirements still need confirmation.
+- The first integration attempt stopped at setup because the TASK-00 Colima profile was stopped. Started the existing profile and container, verified the disposable test schemas and restored the stopped state. A preliminary mypy check found conflicting module names, resolved by making examples a package. A validation regression allowed an empty key during refactoring. Restored the explicit empty check before the final runs.
+- Both locked environments (Python 3.12.16 and 3.13.18) passed uv dependency checks, 245 offline tests with 12 integration tests deselected, 96.62% branch-aware library coverage, Ruff and strict mypy (33 files). The combined runs with ORACLE_HELPER_LOCAL_TEST=1 passed 257/257 each. The MES module separately reached 100% branch-aware coverage across the combined runs.
+- Oracle 23.26.3.0.0 Thin with driver 26.2.0 verified simultaneous empty lookups before duplicate inserts, competing stations and result keys, retest history, late submissions and independent observation of rollback after ORA-01400 on the second write. Lost responses were simulated by ignoring returned confirmations. Commit ambiguity and post-commit cleanup errors were mocked.
+- Temporary wheel and sdist builds passed on both interpreters. Installed wheels exposed py.typed and passed pip check. Both sets of ZIP checksums passed and the extracted QA suites passed 245 tests each on macOS. Existing distribution files were preserved. No native Windows station, production schema or hosted CI run was used.

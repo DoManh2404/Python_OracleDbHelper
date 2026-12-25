@@ -4,13 +4,13 @@
 
 **Goal.** Trace each valid test run from the station's serial number (SN) check through confirmation by the manufacturing execution system (MES). Store all required measurements and transition the product exactly once when finalizing a run. If the response is lost, the station must distinguish a confirmed save, a confirmed absence and an unresolved outcome.
 
-**Next steps.** DEV-008 through DEV-010 are complete. Continue TASK-33 at the station while the MES and station teams agree on DEV-011 request keys. Build the minimal DEV-016 flow early so QA can start failure testing.
+**Next steps.** DEV-008 through DEV-011 have passed local checks. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. Build the minimal DEV-016 flow early so QA can start failure testing.
 
 ## 1. Scope and delivery sequence
 
 [Version 0.2.2](../pyproject.toml) passed 228 offline tests with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. See the [validation log](PROGRESS.md).
 
-DEV-011 through DEV-018 are proposals based on 0.2.2. Owners still need to confirm the fields, business rules and measurement procedures. None of these eight tasks has acceptance results yet. The phase indicates when work starts.
+DEV-012 through DEV-018 are proposals based on 0.2.2. Owners still need to confirm the fields, business rules and measurement procedures. None of these seven tasks has acceptance results yet. The phase indicates when work starts.
 
 | Phase | Task | Scope | Priority | Lead | Prerequisite or status |
 |---|---|---|---|---|---|
@@ -18,7 +18,7 @@ DEV-011 through DEV-018 are proposals based on 0.2.2. Owners still need to confi
 | 1 | [DEV-009](#dev-009) | Pool shutdown timeout | Low | Python | Complete |
 | 1 | [DEV-010](#dev-010) | Documentation review | High | Python and QA | Complete |
 | 1 | [TASK-33](#task-33) | Windows x64 | High | Windows QA | Kits built, station checks pending |
-| 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Agree on the contract before implementing submission |
+| 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Reference application verified on Oracle |
 | 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | Test schema and session state inventory |
 | 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Deployment topology and forecast load |
 | 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Start after the DEV-011 contract, finish in phase 4 |
@@ -157,12 +157,12 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 
 **Acceptance criteria**
 
-- [ ] Sequential and simultaneous duplicate starts from two clients yield one `run_id`. A lost initial response still permits lookup.
-- [ ] Concurrent result submissions, even with different keys for one run, produce one final result, one detail set and one status transition. Preserve previous records.
-- [ ] Reject conflicting content. Authorized retests preserve history and create new runs. Late requests cannot change the new run.
-- [ ] Fail the second write deliberately. An independent connection sees no partial finalization. After a lost post-commit response, recover the confirmation without replaying DML.
+- [x] Sequential and simultaneous duplicate starts from two clients yield one `run_id`. A lost initial response still permits lookup.
+- [x] Concurrent result submissions, even with different keys for one run, produce one final result, one detail set and one status transition. Preserve previous records.
+- [x] Reject conflicting content. Authorized retests preserve history and create new runs. Late requests cannot change the new run.
+- [x] Fail the second write deliberately. An independent connection sees no partial finalization. After a lost post-commit response, recover the confirmation without replaying DML.
 
-**Deliverables.** Redacted request and response examples, a state diagram, database constraints, concurrency tests and independent verification queries.
+**Delivered.** See the [request contract, state diagram, constraints and observer query](MES_RECONCILIATION.md), [application implementation](../examples/mes_runs.py) and [Oracle tests](../tests/integration/test_mes_runs_oracle.py). These checks cover a single voltage reading per run in the reference schema. Factory integration remains separate.
 
 ### DEV-012
 
