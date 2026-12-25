@@ -1,6 +1,7 @@
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
@@ -24,14 +25,16 @@ DML = "update t set v=:id"
 
 
 @pytest.fixture
-def db() -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
+def db(request: pytest.FixtureRequest) -> Iterator[tuple[OracleDbHelper, Mock, Mock, Mock]]:
     with (
         patch.object(oracledb, "enable_thin_mode"),
         patch.object(oracledb, "create_pool") as create,
     ):
-        helper = OracleDbHelper(
-            {"mes": OracleConfig(user="app", password="fixture", dsn="localhost:1521/local")}
-        )
+        configs = {"mes": OracleConfig(user="app", password="fixture", dsn="localhost:1521/local")}
+        if getattr(request, "param", False):
+            helper = OracleDbHelper(configs, strict_transaction=True)
+        else:
+            helper = OracleDbHelper(configs)
         pool = create.return_value
         conn = pool.acquire.return_value
         cur = conn.cursor.return_value
@@ -299,6 +302,7 @@ def test_helper_write_follows_innermost_alias_only() -> None:
         conn.commit.assert_called_once()
 
 
+@pytest.mark.parametrize("db", [False, True], indirect=True)
 def test_task_isolation(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
     helper, pool, first, _ = db
     second = Mock()
@@ -406,3 +410,75 @@ def test_plain_session_task_ownership(db: tuple[OracleDbHelper, Mock, Mock, Mock
 
     asyncio.run(run())
     cur.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("db", [False, True], indirect=True)
+def test_interleaved_generators_use_explicit_leases(
+    db: tuple[OracleDbHelper, Mock, Mock, Mock],
+) -> None:
+    helper, pool, first, cur = db
+    second = Mock(transaction_in_progress=False)
+    second.cursor.return_value.rowcount = 1
+    second.cursor.return_value.getbatcherrors.return_value = []
+    pool.acquire.side_effect = [first, second]
+    first.transaction_in_progress = True
+
+    def write(product: str) -> Generator[None, None, None]:
+        with helper.transaction() as tx:
+            tx.execute(DML, {"id": product + "1"})
+            yield
+            tx.execute_many(DML, [{"id": product + "2"}])
+            yield
+
+    with closing(write("A")) as a, closing(write("B")) as b:
+        next(a)
+        next(b)
+        next(a)
+        next(b)
+        with pytest.raises(StopIteration):
+            next(b)
+        # Closing A at its second yield rolls it back after B commits.
+
+    for cursor, product in ((cur, "A"), (second.cursor.return_value, "B")):
+        cursor.execute.assert_called_once_with(DML, {"id": product + "1"})
+        cursor.executemany.assert_called_once_with(DML, [{"id": product + "2"}], batcherrors=True)
+    first.rollback.assert_called_once()
+    first.commit.assert_not_called()
+    second.commit.assert_called_once()
+    second.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize("db", [True], indirect=True)
+def test_strict_writes_require_one_scope(db: tuple[OracleDbHelper, Mock, Mock, Mock]) -> None:
+    helper, pool, first, cur = db
+    second = Mock(transaction_in_progress=False)
+    pool.acquire.side_effect = [first, second]
+
+    def unread() -> Iterator[dict[str, int]]:
+        pytest.fail("ambiguous batch consumed input")
+        yield {}
+
+    with helper.transaction():
+        with helper.transaction():
+            with pytest.raises(TransactionError, match="Multiple active"):
+                helper.execute(DML, {"id": 1})
+            with pytest.raises(TransactionError, match="Multiple active"):
+                helper.execute_many(DML, unread())
+            first.cursor.assert_not_called()
+            second.cursor.assert_not_called()
+        helper.execute(DML, {"id": 2})
+        helper.execute_many(DML, [{"id": 3}])
+    cur.execute.assert_called_once_with(DML, {"id": 2})
+    cur.executemany.assert_called_once_with(DML, [{"id": 3}], batcherrors=True)
+
+
+def test_default_nested_writes_select_innermost(
+    db: tuple[OracleDbHelper, Mock, Mock, Mock],
+) -> None:
+    helper, pool, first, _ = db
+    second = Mock(transaction_in_progress=False)
+    pool.acquire.side_effect = [first, second]
+    with helper.transaction(), helper.transaction():
+        helper.execute(DML, {"id": 1})
+    first.cursor.assert_not_called()
+    second.cursor.return_value.execute.assert_called_once_with(DML, {"id": 1})

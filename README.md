@@ -32,6 +32,12 @@ with db.transaction("mes") as tx:
 
 A successful exit commits once. To reject the successful rows of a batch submitted with `allow_partial=True`, raise an exception and let it leave the block. If you receive `PostCommitCleanupError`, Oracle has confirmed the commit. Log the connection cleanup failure and avoid resubmitting the write.
 
+## Overlapping transactions in 0.2.2
+
+For new MES applications, use `db = OracleDbHelper(databases=configs, strict_transaction=True)`. Pass the transaction object to each function that writes data. Use `tx.execute()` for single statements and `tx.execute_many()` for batches.
+
+Avoid holding a transaction across `yield`. Generators on one thread and asyncio task share the helper's transaction stack. By default (`strict_transaction=False`), a resumed generator calling `db.execute()` or `db.execute_many()` can write into the most recently opened transaction for the same alias. Strict mode raises `TransactionError` when multiple scopes are open on that helper for the current thread and task. If scopes overlap, use explicit handles and close the newest scope first.
+
 ## Examples
 
 - [Test station query and transaction](examples/mes.py). The station saves an event ID before submitting a measurement. One transaction writes to `station_events(event_id PRIMARY KEY, voltage)` and `station_log(event_id)`. After `CommitOutcomeUnknownError`, check that ID in a new session before deciding how to proceed.

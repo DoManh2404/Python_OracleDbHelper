@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import TIMEOUT_MAX, Barrier
 from unittest.mock import Mock, patch
 
 import oracledb
@@ -140,3 +140,31 @@ def test_invalid_shutdown_budget() -> None:
     helper.close()
     with pytest.raises(LifecycleError):
         helper.open()
+
+
+@pytest.mark.parametrize("alias_only", [False, True])
+@pytest.mark.parametrize("timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("nan")])
+def test_invalid_shutdown_preserves_admission(
+    factory: Mock, alias_only: bool, timeout: float
+) -> None:
+    helper = OracleDbHelper({"mes": config("mes")})
+    with helper.session(), pytest.raises(ValueError):
+        if alias_only:
+            helper.close_alias("mes", timeout)
+        else:
+            helper.close(timeout)
+    with helper.session():
+        factory.return_value.close.assert_not_called()
+    helper.close()
+
+
+@pytest.mark.parametrize("alias_only", [False, True])
+@pytest.mark.parametrize("timeout", [0, 30, TIMEOUT_MAX])
+def test_valid_shutdown_budget(factory: Mock, alias_only: bool, timeout: float) -> None:
+    helper = OracleDbHelper({"mes": config("mes")})
+    helper.open()
+    if alias_only:
+        helper.close_alias("mes", timeout)
+    else:
+        helper.close(timeout)
+    factory.return_value.close.assert_called_once()

@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+from threading import TIMEOUT_MAX, Event
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -241,3 +241,20 @@ def test_statistics_unavailable(factory: Mock, owner: NativePool) -> None:
         owner.close(-1)
     with pytest.raises(LifecycleError):
         owner.open()
+
+
+@pytest.mark.parametrize("timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("nan")])
+def test_invalid_close_preserves_pool(factory: Mock, owner: NativePool, timeout: float) -> None:
+    owner.open()
+    with owner.acquire(), pytest.raises(ValueError):
+        owner.close(timeout)
+    with owner.acquire():
+        factory.return_value.close.assert_not_called()
+    owner.close()
+
+
+@pytest.mark.parametrize("timeout", [0, 30, TIMEOUT_MAX])
+def test_valid_close_budget(factory: Mock, owner: NativePool, timeout: float) -> None:
+    owner.open()
+    owner.close(timeout)
+    factory.return_value.close.assert_called_once()

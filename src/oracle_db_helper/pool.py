@@ -2,13 +2,13 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from math import isfinite
 from random import uniform
 from threading import Condition
 from time import monotonic
 
 import oracledb
 
+from ._timeouts import validate_close_timeout
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER, configure_params, initialize_driver, managed_connection
 from .errors import (
@@ -182,8 +182,7 @@ class NativePool:
 
     def close(self, timeout: float = 30.0) -> None:
         """Stop admission and wait up to timeout seconds for initialization and leases."""
-        if not isfinite(timeout) or timeout < 0:
-            raise ValueError("timeout must be finite and nonnegative")
+        validate_close_timeout(timeout)
         with self._condition:
             self._closing = True
             self._condition.notify_all()

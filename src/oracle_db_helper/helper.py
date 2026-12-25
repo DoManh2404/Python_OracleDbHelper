@@ -3,12 +3,12 @@
 from asyncio import Task
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from math import isfinite
 from threading import Lock, local
 from time import monotonic
 
 import oracledb
 
+from ._timeouts import validate_close_timeout
 from .config import DriverConfig, OracleConfig
 from .connection import DEFAULT_DRIVER
 from .errors import (
@@ -35,12 +35,18 @@ class _ThreadTransactions(local):
 
 
 class OracleDbHelper:
-    """Own independent, lazily initialized native pools keyed by database alias."""
+    """Own independent, lazily initialized native pools keyed by database alias.
+
+    Set strict_transaction=True to reject implicit writes when the current
+    thread and task have multiple transactions open on this helper.
+    """
 
     def __init__(
         self,
         databases: Mapping[str, OracleConfig] | Iterable[tuple[str, OracleConfig]],
         driver: DriverConfig = DEFAULT_DRIVER,
+        *,
+        strict_transaction: bool = False,
     ) -> None:
         self._pools: dict[str, NativePool] = {}
         self._configs: dict[str, OracleConfig] = {}
@@ -56,6 +62,7 @@ class OracleDbHelper:
             self._pools[alias] = NativePool(config, driver)
         if not self._pools:
             raise ConfigurationError("Configure at least one database")
+        self._strict_transaction = strict_transaction
         self._transactions = _ThreadTransactions()
         self._lock = Lock()
         self._closed = False
@@ -194,6 +201,10 @@ class OracleDbHelper:
         stack = self._transactions.stacks.get(current_task())
         if not stack or stack[-1][0] != key:
             raise TransactionError("Write requires an active transaction() for this alias")
+        if self._strict_transaction and len(stack) > 1:
+            raise TransactionError(
+                "Multiple active transactions. Use tx.execute() or tx.execute_many() explicitly."
+            )
         return stack[-1][1]
 
     def execute(
@@ -246,8 +257,7 @@ class OracleDbHelper:
 
     def close_alias(self, alias: str, timeout: float = 30.0) -> None:
         """Disable one alias and drain its pool within the supplied wait budget."""
-        if not isfinite(timeout) or timeout < 0:
-            raise ValueError("timeout must be finite and nonnegative")
+        validate_close_timeout(timeout)
         key = self._resolve(alias)
         with self._lock:
             self._disabled.add(key)
@@ -255,15 +265,14 @@ class OracleDbHelper:
 
     def close(self, timeout: float = 30.0) -> None:
         """Block admission everywhere, then drain each pool with a shared deadline."""
-        if not isfinite(timeout) or timeout < 0:
-            raise ValueError("timeout must be finite and nonnegative")
+        validate_close_timeout(timeout)
         deadline = monotonic() + timeout
         with self._lock:
             self._closed = True
         failure: OracleDbHelperError | None = None
         for pool in self._pools.values():
             try:
-                pool.close(max(0.0, deadline - monotonic()))
+                pool.close(min(timeout, max(0.0, deadline - monotonic())))
             except OracleDbHelperError as exc:
                 if failure is None:
                     failure = exc

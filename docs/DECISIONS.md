@@ -33,3 +33,6 @@
 - TASK-33 targets standard CPython 3.12 and 3.13 on Windows x64 using the 0.2.0 helper wheel and separately pinned Windows dependencies. The station supplies Python. Each offline install targets a new venv and checks Thin import without opening a database. Thick deployments supply their own approved client.
 
 - DEV-001–007 target 0.2.1. Pin the driver floor at 26.2.0, separate task stacks within each thread, validate parsed pool targets once, bound native integers, and derive offline package versions from pyproject.toml. The Windows installer reads the generated requirement. The wheel exposes PEP 561 types.
+
+- DEV-008 keeps innermost routing by default. Strict mode counts all transactions on this helper for the current thread and task, including different aliases. Explicit handles identify the intended connection even when generators share an owner. Reverse-order exit remains required.
+- DEV-009 validates all shutdown budgets against the platform threading limit before disabling admission. Cap the remaining shared budget at the original timeout to avoid rounding above the limit when subtracting monotonic timestamps.

@@ -88,3 +88,19 @@ Local environment maintenance: moved the Oracle Compose project, account and con
 - Python 3.12.16 and 3.13.18 each passed 194 offline tests with seven opt-in skips and 96.61% branch-aware coverage. Both ran seven integration tests successfully on local Oracle 23.26.3.0.0 Thin, including separate-session rollback after a duplicate insert. Python 3.12 used the installed wheel for the final rerun.
 - Ruff and strict mypy passed, including packaging scripts. A separate Python 3.12 consumer passed strict mypy using the installed wheel. Minimum and latest driver resolution both selected 26.2.0.
 - Source archive, typed wheel, macOS ARM64 Python 3.13 wheelhouse and Windows x64 cp312/cp313 ZIPs are in dist/0.2.1. Offline pip target checks accepted both bundles and rejected modified wheels. Windows native installation remains open under TASK-33. The CI matrix has been updated but has not run on hosted runners.
+
+## 0.2.2 · DEV-008
+
+- Added opt-in strict routing for implicit DML. Interleaved generators keep separate explicit leases and finish in reverse opening order. Tested A rollback after B commit, rejection before SQL or iteration, default nesting, single scope and independent tasks.
+- Initial generator tests failed on a missing mock rowcount and left a lease open. Added deterministic generator cleanup and corrected the generator type for mypy. All 29 transaction/stream tests and targeted Ruff and mypy checks passed.
+
+## 0.2.2 · DEV-009
+
+- Shared validation covers helper, alias and native pool shutdown. Busy owners remain available after invalid waits. Idle owners accept zero, 30 and the platform maximum. Existing shutdown timeout and retry tests remain in place.
+- First full Python 3.13 run passed 220 tests with seven opt-in skips and 96.62% branch-aware coverage. Corrected one Ruff line length violation.
+
+### 0.2.2 validation · DEV-008 and DEV-009 complete
+
+- Python 3.12.16 (installed wheel in a temporary target) and 3.13.18 (editable development venv) each passed 220 offline tests, including the 194 existing cases, with seven opt-in skips. Both measured 96.62% using `coverage run --branch --source=oracle_db_helper -m pytest -q` and `coverage report --precision=2`. Both passed `ruff check .` and `mypy --strict src tests deploy/windows` (28 files).
+- `ORACLE_HELPER_LOCAL_TEST=1 python -m pytest -q -s -m integration` passed 7/7 on each interpreter. Local FREEPDB1, Oracle 23.26.3.0.0 Thin, python-oracledb 26.2.0. Verified separate-session rollback after the second write failed, batch rejection, savepoints, CRUD, LOB, RETURNING, routines, cursors, station example and concurrency. Generator routing and timeout boundaries used offline driver mocks.
+- Built wheel and sdist with `uv build --offline --out-dir dist/0.2.2`. No new runtime dependencies. TASK-33 native Windows validation remains pending.
