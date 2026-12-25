@@ -18,37 +18,46 @@ Move each standalone write into an explicit transaction before upgrading. Use th
 
 ## Reproduce the checks
 
-From the repository root, activate the development venv for each supported Python version. Run the same offline checks as CI.
+Use uv 0.13.14 to match CI. From the repository root, run the following with Python 3.13 (the default in `.python-version`). Repeat with 3.12 by changing the sync argument. The commands below use a POSIX shell.
 
 ```sh
-python -m coverage run --branch --source=oracle_db_helper -m pytest -m 'not integration'
-python -m coverage report --precision=2 --fail-under=95
-ruff check src tests deploy/windows/*.py
-mypy --strict src tests deploy/windows/*.py
+uv lock --check
+uv sync --locked --python 3.13
+uv pip check --python .venv/bin/python
+.venv/bin/python -m coverage run --branch --source=oracle_db_helper -m pytest -m 'not integration'
+.venv/bin/python -m coverage report --precision=2 --fail-under=95
+.venv/bin/ruff check src tests deploy/windows/*.py
+.venv/bin/mypy --strict src tests deploy/windows/*.py
 ```
 
-For integration, start the TASK-00 profile, provision the local test account and run `ORACLE_HELPER_LOCAL_TEST=1 python -m pytest -s -m integration`. Its password file defaults to the TASK-00 secrets directory. The optional protected self-hosted CI runner needs Python 3.12+, the TASK-00 Docker context and a runner-local password file path configured through the environment variable ORACLE_HELPER_LOCAL_SECRET_FILE. Enable the manual integration input on the default branch. Use a dedicated runner and require approval on its GitHub environment.
+To keep both interpreters available, use a separate shell for 3.12, set `export UV_PROJECT_ENVIRONMENT="$(mktemp -d)/venv"`, and substitute that path for `.venv` in the commands above. Changing Python versions in a shared environment can recreate it. Exact sync removes unselected packages. Never target a station or shared service environment.
+
+The default dev group reuses the pip-compatible `dev` extra. Use `uv lock` after changing dependency declarations or `uv lock --upgrade-package oracledb` for an intentional driver update. Review and commit the lockfile with the relevant project changes. The library retains its runtime range. The lockfile governs development, while the Windows kits use their own pinned hashes.
+
+Linux CI syncs locked tools for each Python version. The locked job keeps the selected driver. Separate minimum and latest jobs use pip to override the driver in disposable environments and invoke the environment directly so another sync cannot undo the override.
+
+For integration, start the TASK-00 profile, provision the local test account and run `ORACLE_HELPER_LOCAL_TEST=1 .venv/bin/python -m pytest -s -m integration`. Its password file defaults to the TASK-00 secrets directory. The optional protected self-hosted CI runner needs Python 3.12+, the TASK-00 Docker context and a runner-local password file path configured through the environment variable ORACLE_HELPER_LOCAL_SECRET_FILE. Enable the manual integration input on the default branch. Use a dedicated runner and require approval on its GitHub environment.
 
 ## Windows x64 offline kits
 
-From the repository root, use a build environment with pip and the build tools installed via `.[dev]`. Build one wheel for both targets. The QA step requires both ZIP files and their SHA-256 sidecars.
+The packaging group supplies pip to the build scripts. Station installations still use the bundled wheels through pip without uv. Build one wheel for both targets. The QA step requires both ZIP files and their SHA-256 sidecars.
 
 ```sh
-python -m build --outdir dist/0.2.2
-python deploy/windows/bundle.py cp312 dist/0.2.2
-python deploy/windows/bundle.py cp313 dist/0.2.2
-python deploy/windows/build_qa.py dist/0.2.2
+uv build --out-dir dist/0.2.2
+uv run --locked --group packaging python deploy/windows/bundle.py cp312 dist/0.2.2
+uv run --locked --group packaging python deploy/windows/bundle.py cp313 dist/0.2.2
+uv run --locked --group packaging python deploy/windows/build_qa.py dist/0.2.2
 ```
 
-For disconnected assembly, see the [Windows build guide](../deploy/windows/README.md). Verify the [recorded hashes](PROGRESS.md#windows-kits) only against the corresponding build. New builds require new manifests. Follow the [station checklist](../deploy/windows/HUONG_DAN.md) and record installation, the previous environment, Oracle connectivity and station operation separately.
+For disconnected assembly, see the [Windows build guide](../deploy/windows/README.md). Verify the [recorded hashes](PROGRESS.md#windows-kits) only against the corresponding build. New builds require new manifests. Follow the [station checklist](../deploy/windows/STATION_GUIDE.md) and record installation, the previous environment, Oracle connectivity and station operation separately.
 
 ## Target-specific wheelhouse
 
-On a connected staging machine matching the destination OS, architecture and Python version, activate the development venv. Build the sdist and wheel, then collect binary dependencies for that target:
+On a connected staging machine matching the destination OS, architecture and Python version, use the repository checkout and uv. Build the sdist and wheel, then collect binary dependencies for that target:
 
 ```sh
-python -m build --outdir dist/0.2.2
-python -m pip download --only-binary=:all: --dest dist/0.2.2/wheelhouse \
+uv build --out-dir dist/0.2.2
+uv run --locked --group packaging python -m pip download --only-binary=:all: --dest dist/0.2.2/wheelhouse \
     dist/0.2.2/oracle_db_helper-0.2.2-py3-none-any.whl 'oracledb==26.2.0'
 (cd dist/0.2.2/wheelhouse && shasum -a 256 *.whl > SHA256SUMS)
 ```

@@ -5,8 +5,15 @@
 ## Open work
 
 - [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. 0.2.2 installers and offline QA kit built. Verify both kits, rollback and Oracle connectivity at a test station.
-- [ ] DEV-011 — MES API and station owners must confirm the missing request identity and reconciliation rules before implementation. See the repository MES plan for proposed responsibilities.
+- [ ] DEV-011 — Agree on request identity, retest and reconciliation with MES and station owners.
+- [ ] DEV-012 to DEV-014 — Verify pooled session isolation, connection budgets and monitoring. Build the minimal DEV-016 flow alongside this work.
+- [ ] DEV-015 and DEV-017 — Test recovery and apply the approved offline policy. Include queue recovery only where permitted.
+- [ ] DEV-018 and DEV-016 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.
 - [ ] Factory acceptance — verify the actual client mode, grants, workload, recovery and station procedures before release approval.
+
+## Development infrastructure
+
+- [x] DEV-019 — Locked uv development environments, CI matrix and pip-based Windows packaging verified locally. Hosted workflow execution and native station checks are tracked separately.
 
 ## Completed patches
 

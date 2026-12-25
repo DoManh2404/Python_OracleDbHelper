@@ -8,8 +8,9 @@ The sections below group decisions by subject. Use the public contract for the e
 
 - TASK-02 approved a synchronous, framework-independent API using python-oracledb, native pools, per-process mode, one connection per scope and thread-confined sessions.
 - TASK-03 selected Python 3.12+ and setuptools. The development environment uses Python 3.13 separately from the local Oracle smoke-test venv.
-- TASK-04 keeps pytest, Ruff and mypy in the optional dev extra. Install with `uv pip install --python .venv-dev/bin/python -e '.[dev]'`.
+- TASK-04 keeps pytest, Ruff and mypy in the optional dev extra. DEV-019 reuses that extra from the default uv development group to keep pip callers compatible.
 - DEV-001–007 target 0.2.1. Pin the driver floor at 26.2.0, separate task stacks within each thread, validate parsed pool targets once, bound native integers, and derive offline package versions from pyproject.toml. The Windows installer reads the generated requirement. The wheel exposes PEP 561 types.
+- DEV-019 uses a version-controlled universal `uv.lock` and Python 3.13 by default. CI also covers 3.12 and isolates minimum/latest driver overrides from the locked baseline. The packaging group provides pip on demand. Keep station installation independent of uv and retain the Windows hash manifests.
 
 ## Connections and shutdown
 

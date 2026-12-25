@@ -22,11 +22,11 @@ If installation stops midway, retain the old environment and retry with a fresh 
 
 ## Build from the repository
 
-From the repository root, use Python with pip and the release wheel for 0.2.2. These commands download wheels using pinned hashes and create ZIP files in dist/0.2.2/windows.
+From the repository root, use uv with the packaging group on the build host and the release wheel for 0.2.2. The station needs only standard Python with pip and venv. These commands download wheels using pinned hashes and create ZIP files in dist/0.2.2/windows.
 
 ```powershell
-python deploy/windows/bundle.py cp312 dist/0.2.2
-python deploy/windows/bundle.py cp313 dist/0.2.2
+uv run --locked --group packaging python deploy/windows/bundle.py cp312 dist/0.2.2
+uv run --locked --group packaging python deploy/windows/bundle.py cp313 dist/0.2.2
 ```
 
 For an offline build, add `--offline` followed by the matching extracted Windows wheelhouse directory. Verify the helper wheel's SHA-256 before distributing a new build.
@@ -39,4 +39,4 @@ Record the distributed ZIP checksums, test both extracted bundles in paths conta
 
 ## Disconnected station tests
 
-After building both release ZIPs, run `python deploy/windows/build_qa.py dist/0.2.2` from the repository root. For offline assembly append `--offline PATH` pointing to the extracted QA wheelhouse. The QA ZIP includes both release ZIPs, pinned test wheels, the offline test files and [Vietnamese instructions](HUONG_DAN.md). Verify the outer checksum before extraction. Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from its extracted directory. Each run installs into a temporary venv and leaves existing installations unchanged. Use the matching inner ZIP for a persistent installation.
+After building both release ZIPs, run `uv run --locked --group packaging python deploy/windows/build_qa.py dist/0.2.2` from the repository root. For offline assembly append `--offline PATH` pointing to the extracted QA wheelhouse. The QA ZIP includes both release ZIPs, pinned test wheels, the offline test files and [station instructions](STATION_GUIDE.md). Verify the outer checksum before extraction. Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from its extracted directory. Each run installs into a temporary venv and leaves existing installations unchanged. Use the matching inner ZIP for a persistent installation.

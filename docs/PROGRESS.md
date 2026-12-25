@@ -7,6 +7,7 @@
 | Scope | Result | Evidence |
 |---|---|---|
 | DEV-008 to DEV-010 | Complete on Python 3.12 and 3.13 | [228 offline tests and 8 Oracle Thin tests per interpreter](#acceptance-review) |
+| DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
 | TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
 
@@ -21,15 +22,17 @@
 ## Windows kits
 
 - Built the wheel and sdist with `uv build --offline`. Preserved the earlier 0.2.2 archives and manifest in dist/0.2.2/pre-task33. Both Windows kits use helper wheel SHA-256 `f7720b522bbfa7c037ff1bdc1d4b75ce85c0e2a0f2921623f6e619cdb8c5c136`. Reused only pinned driver dependencies from the verified 0.2.1 Windows archives through `bundle.py --offline`.
-- dist/0.2.2/windows contains the two runtime ZIPs, a combined QA ZIP, SHA256SUMS, individual sidecars and [Vietnamese instructions](../deploy/windows/HUONG_DAN.md). The QA kit includes the exact runtime ZIPs, six pinned test wheels and 228 offline cases. Use `verify.py` in the extracted QA folder on standard Windows x64 CPython 3.12 and 3.13.
+- dist/0.2.2/windows contains the two runtime ZIPs, a combined QA ZIP, SHA256SUMS, individual sidecars and [station instructions](../deploy/windows/STATION_GUIDE.md). The QA kit includes the exact runtime ZIPs, six pinned test wheels and 228 offline cases. Use `verify.py` in the extracted QA folder on standard Windows x64 CPython 3.12 and 3.13.
 - On macOS ARM64, all three archives passed SHA-256 and CRC checks. Each runtime kit contained six wheels and six AMD64 PE binaries. Both target-specific pip offline dry runs passed and both modified wheel copies failed hash validation. The packaged suite passed 228/228 on Python 3.12.16 and 3.13.18 using the rebuilt wheel, bundled pytest dependencies and native macOS driver dependencies. Development pytest passed 228 with eight opt-in Oracle skips. Ruff and strict mypy passed on both versions (30 files checked by mypy).
 - No Windows station was available. Native execution of these exact ZIPs, previous-environment startup, Oracle connectivity, station operation and Thick mode remain unverified. No database was accessed for this task.
 
+The checksums below identify the English station kits. The original ZIPs and their sidecars are retained under `dist/0.2.2/pre-english/windows`.
+
 | Windows ZIP target | SHA-256 |
 |---|---|
-| cp312 | `6d577a42c3a8ebeb0a921b7f695a0e82242e368be7bf6f09e51111174afbdbb7` |
-| cp313 | `5c5af6855bf8c172123351886db62638aab51dc1d85be27f0488e8d72df43ebd` |
-| QA | `8a1e3215a615e000bba8797904eaefede4caaf2fc1f81fe1afad9189fee46e99` |
+| cp312 | `ad69274b4afd72f37747a5f5088500bb6eac6fb0dc99a7488dad970806ba3079` |
+| cp313 | `11f1176e9ab8bf95aa4cba8a7d8cf63a8da2d4674a55f0b18d0f20bcbfecfad3` |
+| QA | `a4caae9253463da4b1dc6e0494b2bb20029f24ad093dfb83e5c8e25469f7f99c` |
 
 ## Earlier 0.2.2 checks
 
@@ -55,3 +58,21 @@ The following results predate the expanded DEV-010 suite. They are retained for 
 
 - Reorganized all guides around the current API, release workflow and station checks. Preserved earlier measurements in the historical validation log. The original MES proposal remains incomplete from DEV-011 onward.
 - Checked 131 local link targets across the guides, root README and AGENTS.md, and parsed four Python examples. Development pytest passed 228 tests with eight opt-in Oracle skips. Ruff, strict mypy (30 files), diff whitespace checks and all three Windows ZIP checksums passed. A temporary sdist included the public guides and historical records and excluded the MES plan. This review changed documentation only. No Oracle or Windows station run was performed.
+
+## MES planning review · DEV-011 through DEV-018
+
+- Expanded the repository MES plan with proposed owners, sequencing, dependencies, acceptance checks and evidence for all eight tasks. DEV-016 starts with a minimal flow and finishes after fault and load testing. Request identity, offline permissions and performance limits require stakeholder confirmation. No new API or production policy was approved.
+- Documentation only. Development coverage run passed 228 offline tests with eight integration tests deselected and 96.62% branch-aware coverage. Ruff, strict mypy (30 files) and diff whitespace checks passed. No Oracle, Windows station, fault injection or load tests ran for this review.
+
+## English project review
+
+- Translated the full MES plan, station guide, PowerShell messages and documentation index. Updated both Windows packaging scripts to include STATION_GUIDE.md. Kept the multilingual CLOB test payload to preserve Unicode coverage.
+- Rebuilt the two runtime ZIPs and the combined QA ZIP using the same 0.2.2 wheel and pinned dependencies. Verified CRC, SHA-256, unchanged wheel bytes, offline pip resolution for both Windows targets and rejection of tampered wheel copies.
+- Python 3.12 and 3.13 on macOS each passed 228 offline tests with eight integration tests deselected, 96.62% branch-aware coverage, Ruff and strict mypy (30 files). The extracted QA suite also passed 228 tests on each interpreter. Windows station checks and live Oracle integration were outside this language review.
+
+## DEV-019
+
+- Added a universal uv lock, Python 3.13 default and isolated packaging tools. The dev group reuses the existing pip extra. Windows station installation still uses pip with pinned hashes. No runtime API, dependency range or version change.
+- uv 0.13.14 passed `uv lock --check`, clean `uv sync --locked` and dependency checks on Python 3.12.16 and 3.13.18. The initial sandbox cache lock failed and the authorized retry succeeded. On each interpreter the [release checks](RELEASE.md#reproduce-the-checks) passed 228 offline tests with eight integration cases deselected, 96.62% branch-aware coverage, Ruff and strict mypy (30 files). The default 3.13 pytest run skipped eight opt-in cases. Separate minimum and latest driver runs each passed 228 tests on both interpreters. Both resolved to oracledb 26.2.0.
+- Each locked environment passed eight separate Oracle Thin integration tests against local FREEPDB1, Oracle 23.26.3.0.0. Coverage included independent rollback observation, interleaved commits, routines, cursors, LOBs, batch handling and concurrency. Restored the initially stopped TASK-00 container and Colima profile.
+- Temporary wheel and sdist builds succeeded on both versions. Both pip-installed wheels exposed py.typed and passed pip check and 228 extracted QA tests on macOS. Both Windows runtime ZIPs and the combined QA ZIP passed checksums. Offline pip dry runs targeting Windows accepted both dependency sets and rejected modified wheels. Existing release artifacts were preserved. Hosted Actions and physical Windows execution remain unverified for DEV-019.

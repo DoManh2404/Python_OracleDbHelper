@@ -1,142 +1,326 @@
-# OracleDbHelper và MES nhà máy — Kế hoạch giao việc và nghiệm thu
+# OracleDbHelper and factory MES work plan
 
-[Mục lục](README.md) · [Kết quả kiểm thử](PROGRESS.md#acceptance-review) · [Hướng dẫn tại trạm](../deploy/windows/HUONG_DAN.md)
+[Documentation](README.md) · [Test evidence](PROGRESS.md#acceptance-review) · [Station guide](../deploy/windows/STATION_GUIDE.md)
 
-**Mục tiêu** · Từ lúc trạm kiểm tra SN đến khi MES xác nhận kết quả, mỗi lượt test hợp lệ phải truy vết được, có đủ dữ liệu và chỉ chuyển trạng thái sản phẩm một lần khi chốt kết quả. Khi mất phản hồi, trạm phải phân biệt được kết quả đã lưu, chưa lưu và còn phải đối soát.
+**Goal.** Trace each valid test run from the station's serial number (SN) check through confirmation by the manufacturing execution system (MES). Store all required measurements and transition the product exactly once when finalizing a run. If the response is lost, the station must distinguish a confirmed save, a confirmed absence and an unresolved outcome.
 
-**Tiếp theo.** DEV-008, DEV-009 và DEV-010 đã hoàn tất. Nhóm thư viện và QA tiếp tục nghiệm thu TASK-33 tại trạm. Nhóm MES và trạm thống nhất khóa chống ghi trùng của DEV-011 rồi dựng luồng tối thiểu của DEV-016 để QA có thể thử lỗi sớm.
+**Next steps.** DEV-008 through DEV-010 are complete. Continue TASK-33 at the station while the MES and station teams agree on DEV-011 request keys. Build the minimal DEV-016 flow early so QA can start failure testing.
 
-## 1. Phạm vi và thứ tự giao việc
+## 1. Scope and delivery sequence
 
-[Phiên bản hiện tại](../pyproject.toml) là **0.2.2**. Sau DEV-010, Python 3.12 và 3.13 đều đạt 228 bài offline, coverage tính cả nhánh 96,62% và 8 bài Oracle Thin chạy riêng. Xem [nhật ký kiểm thử](PROGRESS.md).
+[Version 0.2.2](../pyproject.toml) passed 228 offline tests with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. See the [validation log](PROGRESS.md).
 
-Bảng sắp theo thứ tự triển khai. Các việc cùng đợt có thể chạy song song khi đủ đầu vào. **Khẩn cấp** là nguy cơ sai dữ liệu cần xử lý trước thử nghiệm tại trạm. **Cao** là phần cần xác minh trước khi mở rộng. **Trung bình** và **Thấp** là mức ảnh hưởng của từng việc. Vai trò dưới đây là đề xuất phân công.
+DEV-011 through DEV-018 are proposals based on 0.2.2. Owners still need to confirm the fields, business rules and measurement procedures. None of these eight tasks has acceptance results yet. The phase indicates when work starts.
 
-| Đợt | Mã                  | Việc cần bàn giao                        | Ưu tiên         | Chủ trì             | Điều kiện bắt đầu hoặc hoàn tất                |
-| --- | ------------------- | ---------------------------------------- | --------------- | ------------------- | ---------------------------------------------- |
-| 1   | [DEV-008](#dev-008) | Chọn đúng transaction khi ghi xen kẽ     | Trung bình      | Python              | Đã hoàn thành 0.2.2                               |
-| 1   | [DEV-009](#dev-009) | Chặn timeout sai trước khi đóng pool     | Thấp            | Python              | Đã hoàn thành 0.2.2                              |
-| 1   | [DEV-010](#dev-010) | Rà soát hướng dẫn cho agent đã cập nhật  | Cao             | Python và QA        | Đã đối chiếu DEV-008 và DEV-009          |
-| 1   | [TASK-33](#task-33) | Nghiệm thu cài offline trên Windows x64  | Cao             | QA Windows          | Đã build, chờ nghiệm thu tại trạm |
-| 2   | [DEV-011](#dev-011) | Chống ghi trùng và đối soát kết quả      | **Khẩn cấp**    | MES API             | Khởi động cùng đợt 1, nghiệm thu đợt 2         |
-| 2   | DEV-012 | Cô lập trạng thái Oracle giữa hai trạm   | Cao             | Python và DBA       | Có schema thử và quy ước trạng thái phiên      |
-| 2   | DEV-015 | Kiểm thử sự cố và phục hồi               | Cao             | QA và DBA           | Có DEV-011 và luồng tối thiểu DEV-016          |
-| 3   | DEV-013 | Xác định ngân sách kết nối theo DB       | Cao             | DBA và vận hành     | Có sơ đồ process, alias và tải dự kiến         |
-| 3   | DEV-014 | Theo dõi vận hành và cảnh báo            | Trung bình      | MES API và vận hành | Đo tối thiểu trước DEV-018                     |
-| 3   | DEV-018 | Đo tải, tìm giới hạn và kiểm tra dài hạn | Cao             | QA hiệu năng        | Có 013, số đo từ 014 và luồng thử từ 016       |
-| 4   | DEV-016 | Nghiệm thu toàn tuyến SN đến kết quả     | Cao             | MES API và trạm     | Dựng bản nhỏ từ đợt 2, hoàn tất sau kiểm thử   |
-| 4   | DEV-017 | Lưu và đồng bộ kết quả khi gián đoạn     | Cao nếu áp dụng | Phần mềm trạm       | Theo quy định nhà máy và hợp đồng DEV-011      |
+| Phase | Task | Scope | Priority | Lead | Prerequisite or status |
+|---|---|---|---|---|---|
+| 1 | [DEV-008](#dev-008) | Interleaved writes | Medium | Python | Complete |
+| 1 | [DEV-009](#dev-009) | Pool shutdown timeout | Low | Python | Complete |
+| 1 | [DEV-010](#dev-010) | Documentation review | High | Python and QA | Complete |
+| 1 | [TASK-33](#task-33) | Windows x64 | High | Windows QA | Kits built, station checks pending |
+| 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Agree on the contract before implementing submission |
+| 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | Test schema and session state inventory |
+| 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Deployment topology and forecast load |
+| 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Start after the DEV-011 contract, finish in phase 4 |
+| 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Baseline metrics before fault and load tests |
+| 3 | [DEV-017](#dev-017) | Offline storage and synchronization | High if applicable | Station software | Factory policy and DEV-011 contract |
+| 3 | [DEV-015](#dev-015) | Failure and recovery | High | QA and DBA | DEV-011, minimal DEV-016 flow and DEV-014 metrics |
+| 4 | [DEV-018](#dev-018) | Load and endurance | High | Performance QA | Budget, metrics, test flow and fault results |
 
-**Ranh giới triển khai**
+**Acceptance sequence**
 
-- **OracleDbHelper** quản lý kết nối, transaction, thực thi SQL, phân loại lỗi và số đo DB. Giữ nghiệp vụ SN, bảng sản xuất, hàng đợi và phụ thuộc web ở tầng ứng dụng.
-- **MES API** quản lý quyền thao tác, tuyến công đoạn, lượt test, chống ghi trùng, đối soát và lịch sử. **Trạm** lưu định danh bền vững, thực hiện test, gửi kết quả và hiển thị tình trạng xác nhận.
-- **DBA** phụ trách schema thử, giới hạn kết nối và môi trường Oracle. **QA** xác minh dữ liệu qua phiên đọc độc lập. Chỉ thử tải, ngắt kết nối hoặc khởi động lại trên môi trường thử được phép. Giữ nguyên dữ liệu và dịch vụ sản xuất.
+1. Settle DEV-011 first. Investigate DEV-012 and DEV-013 and decide whether offline storage is permitted while TASK-33 proceeds.
+2. Build DEV-016 with a simulated station and add DEV-014 metrics. Verify correctness on the test database before increasing load.
+3. Run DEV-015. Include disconnection and queue recovery if DEV-017 applies. Resolve data integrity failures before DEV-018.
+4. Measure DEV-018, then complete DEV-016 on the qualified station configuration. If connection limits change, revise DEV-013 and repeat measurements. Keep simulation evidence separate from station results.
 
-## 2. Chốt bản vá và môi trường Windows
+**Responsibilities**
+
+- OracleDbHelper manages connections, transactions, SQL execution, error classification and database telemetry. Applications own SN rules, production tables, queues and web dependencies.
+- The MES API owns authorization, routing, test runs, duplicate prevention, reconciliation and history. Stations persist identifiers, perform tests, submit results and display confirmation status.
+- The DBA owns the test schema, connection limits and Oracle environment. QA verifies persisted data through an independent session. Run load, disconnect and restart tests only in authorized test environments. Preserve production data and services.
+
+## 2. Patch verification and Windows deployment
 
 ### DEV-008
 
-**Cô lập transaction khi hai generator chạy xen kẽ** · Python phụ trách, QA kiểm tra dữ liệu.
+**Isolate interleaved generator writes.** Python owns routing and QA checks persistence. The [helper](../src/oracle_db_helper/helper.py) defaults to the innermost transaction for the current thread and asyncio task. Generators sharing an alias and owner can resume across `yield` in a different transaction. Follow the [MES example](../examples/mes.py) and pass `tx` explicitly.
 
-**Hiện trạng.** [Helper](../src/oracle_db_helper/helper.py) chọn transaction trong cùng của thread và asyncio task hiện tại. Hai generator cùng chủ sở hữu và alias có thể dùng nhầm transaction qua `yield`. [Ví dụ MES](../examples/mes.py) đã gọi trực tiếp `tx.execute()`. Giữ cách dùng này.
+**Verified scope**
 
-**Phạm vi đã kiểm tra**
+1. In the [regression suite](../tests/test_transaction_stream.py), write A1 and suspend A. Write B1 and suspend B. Resume A for A2 while B remains open. Commit B and fail A.
+2. Compare `db.execute()` with explicit `tx.execute()` and `tx.execute_many()`. Avoid holding transactions across yields and close scopes on early generator termination.
+3. Preserve the [API contract](API_CONTRACT.md). The 0.2.2 option `strict_transaction` defaults to false. When enabled with overlapping scopes on the same helper and owner, reject implicit writes before SQL execution or batch iteration.
 
-1. Thêm hai biến thể dùng `db.execute()` và `tx.execute()` vào [test_transaction_stream.py](../tests/test_transaction_stream.py). Mở A, ghi A1, tạm dừng A. Mở B, ghi B1, tạm dừng B. Cho A ghi A2 khi B còn mở. Đóng B thành công rồi gây lỗi ở A.
-2. Ghi nhận `db.execute()` có thể đưa A2 vào B khi chạy xen kẽ. Truyền `tx` vào hàm ghi con. Kiểm tra cả `tx.execute()` và `tx.execute_many()`. Hạn chế giữ transaction qua `yield` và giải phóng mọi scope khi generator kết thúc sớm.
-3. Giữ tương thích với [hợp đồng API](API_CONTRACT.md). Từ 0.2.2, `strict_transaction` mặc định tắt. Khi bật và có nhiều scope trên cùng helper của cùng chủ sở hữu, chặn cả hai hàm ghi ngầm trước khi chạy SQL hoặc đọc phần tử batch đầu tiên.
+**Acceptance criteria**
 
-**Tiêu chí nghiệm thu**
+- [x] Explicit routing gives A both A1 and A2, one rollback and no commit. B commits only B1 once. An independent Oracle connection sees only B1 after both scopes close.
+- [x] Cover ordinary nesting, wrong aliases, out-of-order closure, foreign threads, separate tasks and cancellation before commit. No transactions or busy connections remain.
+- [x] Test both modes. Strict mode raises `TransactionError` before side effects.
 
-- [x] Khi dùng `tx` trực tiếp, mock cho thấy A ghi A1 và A2, rollback một lần, không commit. B chỉ nhận B1 và commit một lần. Trên Oracle, sau khi hai scope đóng, phiên độc lập chỉ thấy B1.
-- [x] Kiểm tra giao dịch lồng bình thường, sai alias, đóng sai thứ tự, sai thread, hai task và hủy trước commit. Kết thúc không còn giao dịch treo hoặc connection bận.
-- [x] Đã thử cả hai chế độ. Khi bật strict, `TransactionError` xảy ra trước khi chạy SQL hoặc đọc batch.
-
-**Bàn giao** · [Test mock](../tests/test_transaction_stream.py) xác nhận khi ghi A2 qua helper mặc định, B nhận cả B1 và A2. Dùng `tx` thì B chỉ commit B1 và A rollback A1, A2. [Test Oracle](../tests/integration/test_local.py) dùng một connection độc lập để xác minh B1 và kiểm tra số connection bận giảm từ 2 xuống 1 rồi 0.
+**Evidence.** Default implicit routing sent A2 to B in the [mock reproduction](../tests/test_transaction_stream.py). Explicit handles isolated the writes. The [Oracle test](../tests/integration/test_local.py) verified B1 independently and observed busy leases fall from two to one to zero.
 
 ### DEV-009
 
-**Kiểm tra timeout trước khi đóng pool** · Python phụ trách. Xem [helper.py](../src/oracle_db_helper/helper.py) và [pool.py](../src/oracle_db_helper/pool.py).
+**Validate pool shutdown timeouts.** Python owns the [helper](../src/oracle_db_helper/helper.py) and [pool](../src/oracle_db_helper/pool.py) checks.
 
-**Phạm vi đã kiểm tra**
+**Verified scope**
 
-1. Dùng chung một hàm kiểm tra giây chờ cho `OracleDbHelper.close()`, `close_alias()` và `NativePool.close()`. Giá trị phải hữu hạn và thuộc `0 <= timeout <= threading.TIMEOUT_MAX`.
-2. Kiểm tra trước khi tính hạn chờ hoặc cập nhật `_closed`, `_disabled`, `_closing`. Đầu vào sai phải gây `ValueError`. Giữ một ngân sách chờ chung khi đóng nhiều alias.
-3. Bổ sung ca tham số hóa vào [test_helper.py](../tests/test_helper.py) và [test_pool.py](../tests/test_pool.py). Dùng mock hoặc pool rảnh để thử biên trên mà không chờ thật.
+1. Share one validator for `OracleDbHelper.close()`, `close_alias()` and `NativePool.close()`. Timeouts in seconds must satisfy `0 <= timeout <= threading.TIMEOUT_MAX`.
+2. Raise `ValueError` before computing a deadline or changing `_closed`, `_disabled` or `_closing`. Keep one drain budget across aliases.
+3. Use parameterized [helper](../tests/test_helper.py) and [pool](../tests/test_pool.py) tests with idle pools or mocks for the upper boundary.
 
-**Tiêu chí nghiệm thu**
+**Acceptance criteria**
 
-- [x] `-1`, `NaN`, `+inf`, `-inf` và `TIMEOUT_MAX * 4` bị từ chối trên cả ba đường gọi. Không phát sinh `OverflowError`.
-- [x] Thử khi đang có session bận. Sau đầu vào sai, giải phóng session cũ rồi mượn được session mới trên chính alias đó. Alias khác tiếp tục hoạt động.
-- [x] `0`, `30` và `TIMEOUT_MAX` qua bước kiểm tra. Khi còn session bận, `timeout=0` gây `ShutdownTimeoutError` ngay. Sau khi trả session, gọi lại thao tác đóng thành công.
+- [x] All three paths reject `-1`, NaN, both infinities and `TIMEOUT_MAX * 4` without `OverflowError`.
+- [x] After an invalid timeout with a busy session, release it and borrow again. Other aliases remain available.
+- [x] Accept zero, 30 and `TIMEOUT_MAX`. Zero on a busy pool raises `ShutdownTimeoutError` immediately. Closing succeeds after release.
 
-**Bàn giao** · Kết quả mock trên cả ba đường gọi được ghi trong [nhật ký](PROGRESS.md).
+**Evidence.** See the [mock results](PROGRESS.md).
 
-| Đầu vào | Kết quả | Sau khi trả session |
+| Input | Outcome | Admission or recovery |
 |---|---|---|
-| Số âm, ±∞, NaN, vượt giới hạn | `ValueError` trước khi đổi trạng thái | Mượn lại được, alias khác vẫn hoạt động |
-| 0 khi bận | `ShutdownTimeoutError` | Gọi đóng lại thành công |
-| 0, 30, `TIMEOUT_MAX` khi rảnh | Đóng thành công | Pool đã đóng |
+| Negative, infinite, NaN or above maximum | `ValueError` before state changes | Existing aliases still accept leases |
+| Zero while busy | `ShutdownTimeoutError` | Retry close after release |
+| Zero, 30 or maximum while idle | Success | Pool closed |
 
 ### DEV-010
 
-**Đối chiếu hướng dẫn làm việc với bản vá** · Người duy trì thư viện và QA. [AGENTS.md](../AGENTS.md) đã được cập nhật. Đã đối chiếu với 0.2.2.
+**Review development guidance against the patch.** Maintainers and QA checked [AGENTS.md](../AGENTS.md) against 0.2.2.
 
-**Phạm vi đã kiểm tra**
+**Verified scope**
 
-1. Đối chiếu mục API, giao dịch, pool, lỗi, đóng gói với [API contract](API_CONTRACT.md), [source](../src/oracle_db_helper/), [CI](../.github/workflows/ci.yml) và quyết định cuối của DEV-008.
-2. Kiểm tra ví dụ, liên kết và lệnh từ thư mục gốc. Khi có thay đổi hành vi được duyệt, cập nhật hướng dẫn sử dụng, [quyết định](DECISIONS.md) và [changelog](../CHANGELOG.md) trong phạm vi tương ứng.
+1. Compare API, transactions, pools, errors and packaging against the [contract](API_CONTRACT.md), [source](../src/oracle_db_helper/), [CI](../.github/workflows/ci.yml) and DEV-008 decision.
+2. Check examples, links and commands from the repository root. Record approved changes in the guides, [decisions](DECISIONS.md) and [changelog](../CHANGELOG.md).
 
-**Tiêu chí nghiệm thu**
+**Acceptance criteria**
 
-- [x] `query_one()` trả `None` khi rỗng. `query()` giữ metadata và `rows == ()`. `query_scalar()` phân biệt `NoDataError` với giá trị SQL `NULL`.
-- [x] Tài liệu phân biệt chức năng đã triển khai với đề xuất. Không có hướng dẫn dùng tham số chưa tồn tại hoặc ghi nhận test chưa chạy là đạt.
-- [x] Lệnh CI, ngưỡng coverage, quy tắc không tự phát lại DML và cách bàn giao khớp bản đang kiểm tra.
+- [x] Empty results return `None` from `query_one()` and preserve metadata with `rows == ()` from `query()`. `query_scalar()` distinguishes `NoDataError` from SQL NULL.
+- [x] Documentation identifies proposals separately, uses supported parameters and reports only checks actually performed.
+- [x] CI commands, coverage threshold, DML replay restrictions and handoff rules match the release.
 
-**Bàn giao** · Xem [quy trình phát hành](RELEASE.md) và [kết quả DEV-010](PROGRESS.md).
+**Evidence.** See the [release procedure](RELEASE.md) and [DEV-010 results](PROGRESS.md).
 
 ### TASK-33
 
-**Xác minh bộ cài offline trên Windows x64** · QA Windows và kỹ sư đóng gói. [Roadmap](ROADMAP.md) vẫn để mở nghiệm thu tại trạm. [Windows CI](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) đã qua cp312 và cp313 tại commit `58c5d66`, gồm cả kiểm tra sai hash. Các mục dưới đây áp dụng cho gói thực tế bàn giao.
+**Qualify offline installation on Windows x64.** Windows QA and packaging engineers own station verification. The [roadmap](ROADMAP.md) remains open. [Windows CI](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) passed cp312 and cp313 at `58c5d66`, including tamper rejection. The following checks apply to the actual distributed kits.
 
-**Bộ cài đã chuẩn bị**
+Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest and 228 offline tests. See [checksums and verification scope](PROGRESS.md#windows-kits).
 
-Hai gói cp312 và cp313 dùng chung wheel 0.2.2. Bộ QA chứa cả hai gói, pytest và 228 bài offline. Xem [SHA-256 và phạm vi kiểm tra](PROGRESS.md#windows-kits).
+**Station procedure**
 
-**Các bước tại trạm**
+1. Verify the QA ZIP against the trusted digest before extraction. Prepare standard x64 CPython and disconnect from package repositories.
+2. Follow the [station guide](../deploy/windows/STATION_GUIDE.md). Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from the extracted QA directory. Save separate logs. The verifier creates a temporary environment, tests a modified wheel copy and cleans up.
+3. For persistent installation, run [install.py](../deploy/windows/install.py) from the appropriate inner ZIP into a fresh environment. Check that the old environment starts before switching.
 
-1. Đối chiếu SHA-256 của ZIP QA với nguồn bàn giao tin cậy trước khi giải nén. Chuẩn bị CPython x64 chuẩn và ngắt truy cập kho gói.
-2. Làm theo [hướng dẫn tiếng Việt](../deploy/windows/HUONG_DAN.md). Chạy `py -3.12 -I verify.py` và `py -3.13 -I verify.py` trong thư mục QA đã giải nén. Ghi log riêng cho từng phiên bản. Lệnh tự tạo venv tạm, thử sai hash trên bản sao và dọn venv khi kết thúc.
-3. Dùng ZIP con phù hợp và [install.py](../deploy/windows/install.py) để cài vào venv mới nếu cần giữ bản cài. Kiểm tra khởi động môi trường cũ trước khi chuyển cấu hình.
+**Acceptance criteria**
 
-**Tiêu chí nghiệm thu**
+- [ ] Both installations complete offline, pass `pip check`, import Thin mode, report the correct version and include `py.typed`. Run the offline suite on each installed wheel.
+- [ ] Reject a modified wheel by hash and verify the previous environment still starts.
+- [ ] Record installation, test Oracle connectivity and station execution separately. For Thick mode, verify the x64 client version and DLL loading in a separate process. A macOS dry run leaves TASK-33 open.
 
-- [ ] Cả hai môi trường cài thành công không tải gói, `pip check` đạt, import Thin thành công, đúng phiên bản và có `py.typed`. Bộ test offline chạy trên wheel đã cài.
-- [ ] Bản sao có wheel bị chỉnh sửa bị từ chối do hash. Môi trường cũ vẫn khởi động được.
-- [ ] Ghi riêng kết quả cài đặt Windows, kết nối Oracle thử và chạy tại trạm. Nếu dùng Thick, xác minh phiên bản Oracle Client, kiến trúc x64 và tải DLL ở process riêng. Dry-run trên macOS chưa đủ để đóng TASK-33.
+**Evidence.** Record station name, date, checksum and log location for each row. Exclude credentials.
 
-**Biên bản nghiệm thu** · Ghi tên máy, ngày thử, SHA-256 và đường dẫn log cho từng dòng. Không đưa thông tin đăng nhập vào biên bản.
-
-| Windows x64 | Cài và chạy 228 bài | Thử sai hash | Mở lại bản cũ | Oracle thử và MES |
+| Windows x64 | Install and 228 tests | Tamper rejection | Previous version startup | Test Oracle and MES |
 |---|---|---|---|---|
-| Python 3.12 | Chưa chạy | Chưa chạy | Chưa chạy | Chưa chạy |
-| Python 3.13 | Chưa chạy | Chưa chạy | Chưa chạy | Chưa chạy |
+| Python 3.12 | Pending | Pending | Pending | Pending |
+| Python 3.13 | Pending | Pending | Pending | Pending |
 
-## 3. Bảo toàn dữ liệu khi trạm và API gặp sự cố
+## 3. Data integrity and session isolation
 
 ### DEV-011
 
-**Trạng thái** · Đề xuất chưa đủ thông tin để triển khai.
+**Prevent duplicates and reconcile results.** The MES API team leads with station engineers and the DBA. Define who may start, finalize and retest a serial number at a given operation and route.
 
-**Chống ghi trùng từ lúc tạo lượt test đến lúc trả kết quả** · MES API chủ trì, phối hợp trạm và DBA. Đây là việc ưu tiên cao nhất về toàn vẹn dữ liệu.
-**Hiện trạng.** [record_measurement()](../examples/mes.py) ghi `station_events` và `station_log` trong cùng transaction. [Test mẫu](../tests/integration/test_local.py) kiểm tra một lần gửi thành công. Cần bổ sung tình huống gửi đồng thời, mất phản hồi và retest.
+[record_measurement()](../examples/mes.py) writes two tables in one transaction. [Existing tests](../tests/integration/test_local.py) cover successful writes and rollback. To recover from lost responses, MES must persist the relationship between station requests and saved runs.
 
-**Quy ước định danh đề xuất**
+| Proposed identifier | Origin | Resubmission | Authorized retest |
+|---|---|---|---|
+| `sn` | Scanned at the station | Keep | May reuse the SN |
+| `start_request_id` | Persisted by the station before starting | Keep across restarts | Generate a new key |
+| `run_id` | Assigned by MES | Look up by start key if the response was lost | Issue a new ID linked to the previous run |
+| `result_request_id` | Persisted with the result before first submission | Preserve key and content | Generate a new key for the new run |
 
-| Trường             | Nơi tạo và lưu                          | Khi gửi lại                  | Khi retest hợp lệ |
-| ------------------ | --------------------------------------- | ---------------------------- | ----------------- |
-| `sn`               | Trạm quét mã sản phẩm                   | Giữ nguyên                   | Có thể cùng SN    |
-| `start_request_id` | Trạm lưu bền vững trước yêu cầu bắt đầu | Dùng lại để lấy đúng lượt cũ | Tạo mới           |
+**Scope and sequence**
 
-> Bản kế hoạch trong Git bị ngắt giữa bảng định danh của DEV-011. Hai dòng trên là phần đề xuất còn nguyên. DEV-012 đến DEV-018 hiện chỉ có nội dung tóm tắt ở mục 1. Cần đối chiếu bản đầy đủ trước khi chốt các tiêu chí nghiệm thu còn thiếu.
+1. Agree on start, submit and lookup contracts. Define key uniqueness, fields compared, unit normalization and retention covering the resubmission window. Check station permissions on lookup too.
+2. Enforce uniqueness for request keys and one final result per run. Address concurrent starts by different stations with different keys for the same SN and operation. Define open-run, cancellation and retest policies. Keep DDL outside business transactions.
+3. Start and finalize in separate short transactions. At finalization, use one `tx` to validate state, write details, conditionally update product status, record history and persist confirmation. Check affected row counts. Abort the entire finalization on missing steps or unexpected counts. Release the connection before physical measurement.
+4. After a key conflict, exit the failed transaction and query through a fresh session. Return the stored confirmation for matching keys and content. Reject mismatched content or runs. An `IntegrityError` alone cannot establish a successful duplicate.
+
+| Reconciliation outcome | Station action |
+|---|---|
+| Saved and matching | Record the existing confirmation and finish |
+| Confirmed absent and previous processing finished | Resubmit the business request with the original key only as MES policy allows |
+| In progress, unreachable or uncertain commit | Keep pending, bound lookup attempts and escalate. One empty read cannot establish rollback |
+| Same key with different content | Stop submission and preserve evidence for conflict resolution |
+
+**Acceptance criteria**
+
+- [ ] Sequential and simultaneous duplicate starts from two clients yield one `run_id`. A lost initial response still permits lookup.
+- [ ] Concurrent result submissions, even with different keys for one run, produce one final result, one detail set and one status transition. Preserve previous records.
+- [ ] Reject conflicting content. Authorized retests preserve history and create new runs. Late requests cannot change the new run.
+- [ ] Fail the second write deliberately. An independent connection sees no partial finalization. After a lost post-commit response, recover the confirmation without replaying DML.
+
+**Deliverables.** Redacted request and response examples, a state diagram, database constraints, concurrency tests and independent verification queries.
+
+### DEV-012
+
+**Isolate Oracle session state between stations.** Python engineers and the DBA use a test schema with the intended driver mode and packages. [Current cleanup](ARCHITECTURE.md#lifetime-of-a-connection) covers transactions and resources. Verify session-scoped state separately.
+
+**Scope and sequence**
+
+1. Inventory NLS settings, time zone, current schema, client identifiers, application context, package variables and session-specific temporary data where used. Assign a baseline, owner and restoration method to each.
+2. Set `pool_min=pool_max=1` for the test alias. Station A sets a marker and returns its connection. Station B borrows again and inspects state before business SQL. Record session identity to prove reuse.
+3. Prefer avoiding state changes or initializing explicitly in the application. Propose any shared lease lifecycle change separately with compatible defaults. Discard connections whose clean state cannot be verified. Keep MES SQL in the application.
+
+**Acceptance criteria**
+
+- [ ] On the same session, B sees baseline values after A commits, rolls back, fails or exits early. Record an outcome or an applicability reason per state type.
+- [ ] Simulate restoration failure. Never give B the failed connection. A subsequent clean lease preserves the original failure evidence without repeating committed work.
+- [ ] Alternate A and B repeatedly and test independent aliases. No data, cursors or leases leak. At rest, `busy == 0`.
+
+**Deliverables.** Before-and-after state matrix, session identities, failure simulation results and proposed remedies for outstanding isolation gaps.
+
+## 4. Connection budgets and monitoring
+
+### DEV-013
+
+**Budget connections per database.** The DBA and operations team start with processes, workers, replicas, directly connected stations, aliases and the allocation for each Oracle destination.
+
+**Scope and sequence**
+
+1. List each process group and actual pool. Group aliases by destination database. Include background workers, direct station connections and overlapping deployments. HTTP-only stations have no Oracle pool of their own.
+2. For each database, sum `concurrent processes × matching pools per process × pool_max` across groups. Use `pool_min` for the initial allocation of opened pools. Compare totals with the DBA limit after other workloads and reserves.
+3. Choose `pool_min`, `pool_max`, `pool_increment` and [timeouts](API_CONTRACT.md#configuration) using lease duration and station wait budgets. Transport timeouts use seconds. Pool waits and database calls use milliseconds. Include time spent outside the database.
+
+For example, three processes each with two aliases targeting one database and maxima of four and two require up to 18 connections. Two fully overlapping deployments require 36. These figures illustrate the calculation only.
+
+**Acceptance criteria**
+
+- [ ] Calculate normal, peak and overlapping deployment totals. Preserve DBA-approved reserves and flag configurations exceeding limits before testing.
+- [ ] Open the planned pools. Compare `pool_stats()` per process and alias with DBA session counts. Explain differences, including unopened pools and connections outside the helper.
+- [ ] Occupy every slot on the test database. The next request raises `PoolTimeoutError` within the agreed limit. Borrowing recovers after release without exceeding the budget.
+
+**Deliverables.** Per-database worksheet, candidate and rollback configurations, approver and recalculation triggers for additional workers or aliases.
+
+### DEV-014
+
+**Monitor operations and alert on failures.** The MES API and operations teams integrate the factory monitoring system at the application layer using [logging, correlation_id, health_check and pool_stats](API_CONTRACT.md#operations).
+
+**Scope and sequence**
+
+1. Trace each request through database operations using a nonsecret correlation ID. Measure API, acquisition, execution and commit durations separately. Count starts, finalizations, duplicates, conflicts, uncertain outcomes and reconciliation delays.
+2. Monitor `opened/busy/maximum`, timeouts, error codes and readiness reasons per alias. For DEV-017 include pending count and oldest item age. Rate-limit `health_check()` because it borrows a connection.
+3. Set thresholds, evaluation windows, recovery conditions, recipients and actions for each alert. Prioritize uncertain commits, post-commit cleanup failures, prolonged saturation and reconciliation backlogs. Keep SNs and run IDs out of metric labels.
+
+**Acceptance criteria**
+
+- [ ] Trace a test request from API to database. Default logs exclude credentials, DSNs, SQL, binds, measurements and tracebacks containing sensitive data.
+- [ ] Induce saturation and connectivity loss separately. Distinguish the causes and trigger and clear alerts at approved thresholds.
+- [ ] Reconcile counters with test inputs. Duplicate submissions do not increase new finalizations. A logging outage leaves commit behavior unchanged.
+
+**Deliverables.** Metric definitions and units, sample dashboard, alert rules and response instructions.
+
+## 5. Recovery and station acceptance
+
+### DEV-015
+
+**Test failures and recovery.** QA and the DBA need the DEV-011 contract, minimal DEV-016 flow, DEV-014 metrics and an authorized fault-testing environment. Follow the [error and retry contract](API_CONTRACT.md#failures-and-retry).
+
+**Scope and sequence**
+
+1. Record a successful baseline and test identifiers. Use mocks to control fault timing. Repeat permitted cases on the test schema and label mock-only evidence.
+2. Introduce one fault at a time. Count SQL, commit, rollback, release and drop calls. Inspect persistent data independently after transaction completion.
+3. Restore normal conditions, check readiness and run a new test. If DEV-017 applies, disconnect during synchronization too.
+
+| Failure point | Expected outcome |
+|---|---|
+| Transient acquisition failure before SQL | Retry eligible errors only within budget. Report a pool timeout when slots are exhausted |
+| Second write, batch or pre-commit cancellation | No partial finalization. Drop the connection on rollback failure and preserve the primary error |
+| Connection lost at commit | `CommitOutcomeUnknownError`. Stop writes and reconcile through DEV-011. Exercise both persisted and absent outcomes |
+| Cleanup fails after confirmed commit | `PostCommitCleanupError`. Record the successful commit, alert operations and never repeat the write |
+| API response lost after commit | Look up the confirmation by original key |
+| Shutdown with outstanding leases | `ShutdownTimeoutError` at the deadline. Release leases, retry close and use a new helper to resume service |
+
+**Acceptance criteria**
+
+- [ ] Record expectations, observations and before-and-after counts for every case. No automatic DML replay, duplicate transitions or false confirmation of uncertain commits.
+- [ ] Verify second-write rollback on Oracle through another connection. Report limitations for cases that could only run with mocks.
+- [ ] A new run succeeds after recovery with no stranded leases. Resolve prior runs or assign an owner and deadline. Open integrity failures block DEV-018.
+
+**Deliverables.** Fault matrix, sanitized logs, independent database evidence, recovery durations and procedures for each commit outcome.
+
+### DEV-016
+
+**Verify the complete path from SN scan to confirmation.** MES API and station engineers lead with QA verification. Deliver a minimal flow early for DEV-015 and DEV-018.
+
+**Scope and sequence**
+
+1. **Phase 2 prototype.** After agreement on DEV-011, simulate one station and operation with known SNs and expected measurements. Scan, check permissions, route and state, open the run, receive `run_id` and release the connection before measuring.
+2. **Result submission.** Send details, units, verdict and request key. Recheck required fields, rule version, permissions and run state in a separate finalization transaction. Display the measurement verdict (PASS/FAIL) separately from MES confirmation (saved, rejected or pending reconciliation).
+3. **Phase 4 acceptance.** Use the intended station configuration after TASK-33 for Windows deployments. Review DEV-012, DEV-015, DEV-018 and DEV-017 where applicable. Exercise normal, rejected, retest and lost-response cases with agreed inputs.
+
+**Acceptance criteria**
+
+- [ ] Complete at least one valid PASS and FAIL. The flow holds no Oracle transaction or connection during measurement.
+- [ ] Reject wrong routes, insufficient permissions, expired runs, missing measurements and results for the wrong run at the appropriate step. Prevent unauthorized SN transitions.
+- [ ] Trace SN, station, operation, timestamps, identifiers, measurements and state history for every accepted run. Station, API and independent database views agree. Retests retain prior history.
+- [ ] On lost confirmation, never display a false save or allow unauthorized progression. Reconciliation yields one finalization. QA records simulated and physical station results separately.
+
+**Deliverables.** Sequence diagram, sanitized test inputs, SN and run outcome matrix, screenshots, verification queries and sign-off by MES, station and QA owners.
+
+### DEV-017
+
+**Store and synchronize results during outages.** Station software owners need separate factory decisions on retaining results for existing runs, starting new runs offline and allowing products to proceed. Decide before implementing a queue.
+
+**Scope and sequence**
+
+1. If local storage is forbidden, define a safe stop and handoff for unconfirmed runs. If only existing results may be retained, block new offline starts. Offline run allocation requires separate MES approval.
+2. Where allowed, persist DEV-011 keys, measurements, version, timestamp, attempt count and status before sending. Define access controls, retention, capacity, corruption detection and full-storage behavior. Exclude credentials.
+3. On restart, distinguish unsent, unresolved, confirmed and conflicting items. Look up potentially submitted items before sending again. Preserve keys, bound attempts and send rates, and maintain per-run order. Remove records only after durable confirmation and the required retention period.
+
+**Acceptance criteria**
+
+- [ ] If offline operation is forbidden, document the exclusion and test the safe stop. No false save or automatic replacement run.
+- [ ] If permitted, disconnect and restart after local persistence, during submission and after MES commit before local confirmation. No durable results are lost or finalized twice.
+- [ ] Test full storage, corruption, conflicting keys and repeated outages. Alert operators and retain unresolved items. Confirmed, pending and conflicting counts reconcile to unique stored requests.
+- [ ] Measure backlog clearance under DEV-013 and DEV-018 limits. Active stations remain within approved thresholds during synchronization.
+
+**Deliverables.** Policy decision, local state diagram, manual recovery procedure, restoration report and count reconciliation.
+
+## 6. Performance and deployment readiness
+
+### DEV-018
+
+**Measure load, capacity and endurance.** Performance QA leads with DBA and operations oversight. Require DEV-013, DEV-014, data integrity evidence from DEV-015 and the minimal DEV-016 flow. Include DEV-017 traffic where permitted. The [historical benchmark](history/VALIDATION.md#task-31-validation-on-2026-12-14) covers only short local queries.
+
+**Scope and sequence**
+
+1. Complete the table before testing. Record application and driver versions, Thin or Thick mode, workers, database, network and data sizes. Treat measurements without agreed limits as exploratory.
+2. Establish a single-station baseline, then increase load through normal and peak levels. Include simultaneous startup, bursts and synchronization after outages. Measure start, finalization and lookup separately.
+3. Sustain the agreed load and monitor resources over time. Reduce load and measure recovery. Stop increasing load at DBA limits, integrity failures or agreed stop conditions. If saturation is never observed, report only the highest tested level.
+4. Reconcile generated inputs through an independent session. Change one configuration factor at a time and repeat the same scenario before recommending deployment.
+
+| Required input | Units or measurement | Approver |
+|---|---|---|
+| Normal, peak and burst load and duration | Concurrent stations, runs/minute, measurements/run, minutes or hours | Production and QA |
+| Start, finalization and reconciliation latency | p95 and p99 in milliseconds per operation | MES and stations |
+| Technical errors and timeouts | Failed requests divided by total requests, separate from business FAIL verdicts | MES and operations |
+| Resource limits and stop conditions | Sessions/database, cursors, CPU, memory and time above threshold | DBA and operations |
+| Recovery and synchronization where applicable | Time to baseline, backlog count and oldest item age | QA and stations |
+
+**Acceptance criteria**
+
+- [ ] Each required level meets the agreed throughput, latency, error rate and duration. Report sample counts, intervals and failing levels too.
+- [ ] No missing or duplicate results or excess transitions. Reconcile every interrupted request before declaring success.
+- [ ] Stay within session budgets. Explain sustained resource growth under steady load. When all test work stops, `busy` returns to zero. Idle pooled connections may remain open.
+- [ ] Readiness and latency recover within the approved time after peak load. Provide a recommended configuration, verified limits and rollback plan.
+
+**Deliverables.** Repeatable scenarios, approved configuration and thresholds, time series, reconciliation table and deployment scope recommendation for DEV-016.
+
+## 7. Acceptance records
+
+- Record task ID, version, environment, tester, sanitized inputs, expected and observed results and evidence links. Distinguish passed, failed, untested and inapplicable cases with reasons.
+- For library changes, follow the [release checks](RELEASE.md#reproduce-the-checks) and [project rules](../AGENTS.md). Check Python 3.12 and 3.13, at least 95% branch-aware coverage, Ruff and strict mypy. Verify transaction changes against a dedicated Oracle test schema with an independent rollback observer.
+- Separate mock, Oracle test, Windows CI and physical station evidence. Require evidence from the specified environment before marking a criterion complete. Keep business SQL, queues and web dependencies in the application.

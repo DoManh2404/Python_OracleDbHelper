@@ -4,17 +4,22 @@ A synchronous Oracle library for MES applications and test stations. Each databa
 
 ## Install and verify the connection
 
-The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=26.2.0`. Run these commands from the repository root with Python 3.12 or later.
+The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=26.2.0`. Applications can install the release wheel with pip. Factory stations can use the [Windows offline installer](deploy/windows/STATION_GUIDE.md) without uv.
+
+For development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The checkout defaults to Python 3.13. CI also tests 3.12.
 
 ```sh
-python3 -m venv .venv-dev
-.venv-dev/bin/python -m pip install -e '.[dev]'
-.venv-dev/bin/python -m pytest
+uv sync --locked
+uv run --locked pytest -q
+uv run --locked ruff check src tests deploy/windows
+uv run --locked mypy --strict src tests deploy/windows
 ```
+
+The default development group selects the same tools as the existing `pip install -e '.[dev]'` extra. uv creates an editable installation in `.venv`. You can keep an existing `.venv-dev` separate. See [release checks](docs/RELEASE.md#reproduce-the-checks) for interpreter selection, lock updates and packaging.
 
 Thin mode is the default. For Thick mode, install Oracle Client for your architecture and pass `DriverConfig(mode="thick", lib_dir=...)` when creating the helper. Choose the mode before the process opens its first connection. See the [release guide](docs/RELEASE.md) for tested configurations and offline installation.
 
-Supply `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` through your secret manager or runtime environment. For TASK-00, use `127.0.0.1:1521/FREEPDB1`. Run `.venv-dev/bin/python -m examples.mes` from the repository root to test a SELECT. See the [local Oracle guide](infra/oracle-local/README.md).
+Supply `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` through your secret manager or runtime environment. For TASK-00, use `127.0.0.1:1521/FREEPDB1`. Run `uv run --locked python -m examples.mes` from the repository root to test a SELECT. See the [local Oracle guide](infra/oracle-local/README.md).
 
 For Windows x64 MES computers and test stations, follow the [offline installation guide for Python 3.12 and 3.13](deploy/windows/README.md).
 

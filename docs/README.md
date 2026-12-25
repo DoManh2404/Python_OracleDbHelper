@@ -14,12 +14,12 @@ Start with the [installation and usage examples](../README.md). The library owns
 | Call a stored routine | [PL/SQL](API_CONTRACT.md#procedures-and-functions) and [Oracle results](API_CONTRACT.md#oracle-results) |
 | Review ownership, retry or session state | [Architecture](ARCHITECTURE.md) · [Security review](SECURITY_REVIEW.md) · [Decisions](DECISIONS.md) |
 | Run checks and prepare a build | [Release guide](RELEASE.md) · [Windows packaging](../deploy/windows/README.md) |
-| Nghiệm thu bộ cài Windows x64 | [Hướng dẫn tại trạm](../deploy/windows/HUONG_DAN.md) · [SHA-256](PROGRESS.md#windows-kits) |
+| Verify a Windows x64 installation | [Station guide](../deploy/windows/STATION_GUIDE.md) · [SHA-256](PROGRESS.md#windows-kits) |
 | Check what passed and what remains open | [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md) |
 
 ## Repository planning
 
-For [open work](ROADMAP.md#open-work), see `docs/OracleDbHelper_MES_Plan.md` in the repository. This internal plan is excluded from source distributions. It records the completed 0.2.2 checks and outstanding station work. The DEV-011 proposal is incomplete.
+For [open work](ROADMAP.md#open-work), see `docs/OracleDbHelper_MES_Plan.md` in the repository. This internal plan is excluded from source distributions. It records the completed 0.2.2 checks and outstanding station work. DEV-011 through DEV-018 are proposed work packages awaiting stakeholder confirmation and testing.
 
 ## Historical reference
 

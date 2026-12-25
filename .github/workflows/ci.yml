@@ -16,13 +16,21 @@ jobs:
     strategy:
       matrix:
         python: ['3.12', '3.13']
-        driver: [minimum, latest]
+        driver: [locked, minimum, latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -e '.[dev]'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.14'
+      - run: uv lock --check
+      - name: Sync locked tools and expose the selected interpreter
+        run: |
+          uv sync --locked --group packaging --python "${{ matrix.python }}"
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      # Run the venv directly below so a sync cannot undo the driver override.
       - if: matrix.driver == 'minimum'
         shell: python
         run: |
@@ -38,7 +46,7 @@ jobs:
       - run: python -m coverage report --precision=2 --fail-under=95
       - run: ruff check src tests deploy/windows/*.py
       - run: mypy --strict src tests deploy/windows/*.py
-      - run: python -m build
+      - run: uv build --python "${{ matrix.python }}"
       - name: Verify installed wheel types outside the checkout
         run: |
           python -m pip install --force-reinstall --no-deps dist/*.whl
@@ -95,6 +103,10 @@ jobs:
               raise RuntimeError("Expected an offline wheel hash mismatch")
   local-integration:
     needs: offline
+    strategy:
+      max-parallel: 1
+      matrix:
+        python: ['3.12', '3.13']
     if: github.event_name == 'workflow_dispatch' && inputs.local_integration && github.ref_name == github.event.repository.default_branch
     runs-on: [self-hosted, macOS, ARM64, oracle-helper-local]
     environment: oracle-helper-local
@@ -104,6 +116,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: test -s "$ORACLE_HELPER_LOCAL_SECRET_FILE"
-      - run: python3 -m venv "$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-      - run: '"$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/python" -m pip install -e ".[dev]"'
-      - run: '"$RUNNER_TEMP/odh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/python" -m pytest -q -s -m integration'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.14'
+      - name: Run Oracle tests in an isolated locked environment
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/odh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.python }}
+        run: |
+          uv sync --locked --python "${{ matrix.python }}"
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest -q -s -m integration

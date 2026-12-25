@@ -20,6 +20,11 @@ include = ["oracle_db_helper*"]
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "mypy", "coverage", "build"]
 
+[dependency-groups]
+# Reuse the published extra so pip and uv select the same development tools.
+dev = ["oracle-db-helper[dev]"]
+packaging = ["pip"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["integration: explicitly enabled local Oracle tests"]

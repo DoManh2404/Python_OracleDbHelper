@@ -8,7 +8,7 @@ Read docs/PROGRESS.md, then the sections of docs/API_CONTRACT.md and docs/ARCHIT
 - Bind SQL values and validate dynamic identifiers. Keep credentials out of code, logs and exception messages. Omit bind values from default logs and preserve the original cause of driver exceptions.
 - Manage cursor, connection and transaction cleanup from the first implementation. Give each session a single thread owner. Never replay DML after an ambiguous commit.
 - Use offline unit tests by default. Use only an authorized test database for integration. Preserve existing data and containers. Commit or push only on request.
-- In the development venv run pytest, ruff check, and mypy. Record actual passes, skips, failures and blockers. Update docs/PROGRESS.md after each task and docs/DECISIONS.md for new decisions.
+- Use `uv sync --locked` for the development environment. Run pytest, ruff check, and mypy. Record actual passes, skips, failures and blockers. Update docs/PROGRESS.md after each task and docs/DECISIONS.md for new decisions.
 - Report task ID, status, files, tests, issues, suggested commit message and next task ID. Stop after the assigned work.
 
 ## Purpose and scope
@@ -82,6 +82,9 @@ Read docs/PROGRESS.md, then the sections of docs/API_CONTRACT.md and docs/ARCHIT
 - Test transaction changes against a dedicated Oracle test schema. Execute two
   writes in one transaction and deliberately make the second write fail. After
   rollback, use a separate connection to verify that the first write was not persisted.
+- Keep `uv.lock` under version control. Update it deliberately when dependencies
+  change. Use `uv run --locked --group packaging python` for builders that call
+  pip. Preserve the station installer’s offline pip and hash checks.
 - Follow the commands in [RELEASE.md](docs/RELEASE.md) from the repository root.
   CI covers Python 3.12 and 3.13, branch-aware coverage of at least 95%, Ruff,
   strict mypy, builds and installed types. Keep the version in pyproject.toml

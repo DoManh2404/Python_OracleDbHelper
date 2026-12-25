@@ -55,7 +55,7 @@ def main() -> None:
                     raise ValueError(f"Checksum mismatch for {kit.name}")
                 archive.write(kit, kit.name)
                 archive.write(sha, sha.name)
-            for file in (lock, HERE / "verify.py", HERE / "HUONG_DAN.md"):
+            for file in (lock, HERE / "verify.py", HERE / "STATION_GUIDE.md"):
                 archive.write(file, file.name)
             for file in (
                 ROOT / "pyproject.toml",

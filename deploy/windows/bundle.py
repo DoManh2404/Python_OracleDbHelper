@@ -48,7 +48,7 @@ def main() -> None:
         shutil.copy(lock, root)
         shutil.copy(HERE / "install.py", root)
         shutil.copy(HERE / "README.md", root)
-        shutil.copy(HERE / "HUONG_DAN.md", root)
+        shutil.copy(HERE / "STATION_GUIDE.md", root)
         requirements = root / "requirements.txt"
         requirements.write_text(
             f"-r {lock.name}\noracle-db-helper=={version} --hash=sha256:{digest}\n",
