@@ -1,28 +1,46 @@
-# TASK-02 — Synchronous Oracle architecture
+# Architecture and resource ownership
+
+[Documentation](README.md) · [API contract](API_CONTRACT.md) · [Design decisions](DECISIONS.md)
+
+Applications share a synchronous `OracleDbHelper` across threads within one process. Each process creates its own pools and chooses one python-oracledb mode. Thin is the default. Initialize Thick before opening any pool. Driver calls block the calling thread.
+
+## Lifetime of a connection
 
 ```mermaid
-flowchart LR
-  App[MES, test station or service] --> H[OracleDbHelper]
-  H --> P[Native pool per alias]
-  P --> S[Session on one borrowed connection]
-  S --> C[Cursor per operation]
-  C --> O[(Oracle)]
+flowchart TD
+  App[Application] --> H[OracleDbHelper]
+  H --> P[Native pool for the selected alias]
+  P --> S[Session on one lease]
+  P --> T[Transaction on one lease]
+  S --> R[Queries and streams]
+  T --> R
+  T --> W[DML and PL/SQL]
 ```
 
-Applications own the helper lifecycle. One process uses one python-oracledb mode. Thin is the default. Thick initializes Oracle Client before opening the first pool. Each process creates its own pools. Publish a helper across threads, but confine each session and its streams to their borrowing thread and asyncio task. Each thread keeps a separate transaction stack per active task and releases it when the last scope exits.
+1. Entering a scope opens its pool lazily. Explicit `open()` warms enabled aliases and starts cleanup if one fails.
+2. The native pool waits for a slot. Only eligible transient acquisition errors can trigger a bounded retry before application SQL. Each lease disables autocommit and sets the call timeout.
+3. A session, transaction and its streams belong to their opening thread and asyncio task. Queries and writes on the same transaction share the connection. A new session or nested transaction borrows a separate connection.
+4. Close outstanding streams before transaction completion. A successful transaction commits once. On failure, pool cleanup rolls back pending work. An unusable connection or one with an uncertain commit outcome is discarded.
+5. A valid shutdown request blocks new leases and waits for active operations. A timeout leaves admission closed. Retry close after returning leases. See [shutdown semantics](API_CONTRACT.md#connections-and-shutdown).
 
-| Module | Responsibility |
+## Transaction routing
+
+Each helper maintains a transaction stack per thread and asyncio task. Generators can share a stack while suspended. An implicit write checks the innermost alias. With `strict_transaction=True` it also requires a single active scope. Pass `tx` to collaborating functions to identify the intended lease. Close nested scopes in reverse order.
+
+A confirmed commit followed by cleanup failure raises `PostCommitCleanupError`. An uncertain commit raises `CommitOutcomeUnknownError`. The application must reconcile the business key before deciding on another write. See [failure handling](API_CONTRACT.md#failures-and-retry).
+
+## Implementation map
+
+| Modules under `src/oracle_db_helper/` | Responsibility |
 |---|---|
-| config | Immutable driver and database settings validated before pool creation |
-| helper | Pool registry, open/close, borrowing, acquire retry and health |
-| session | Driver calls, cursor and stream ownership, transaction boundaries |
-| types | Bind specifications, results, metadata and health status |
-| errors | Public exceptions with context and preserved driver causes |
+| `config`, `connection` | Validate settings, select the driver mode and apply connection defaults |
+| `helper`, `_timeouts` | Route aliases and transactions, coordinate commit and shutdown, validate drain budgets |
+| `pool` | Own the native pool, acquire retries, lease accounting, rollback, release and disposal |
+| `session`, `sql` | Enforce scope ownership, validate statements and binds, manage cursors and streams |
+| `dml`, `routines` | Execute single and batch writes, bind PL/SQL arguments and adopt cursors |
+| `types`, `values` | Describe results and materialize values before releasing the lease |
+| `errors`, `telemetry` | Preserve driver causes, classify failures and emit structured diagnostics |
 
-On open, reclaim pools already created if a later alias fails. Acquire with bounded wait, set session defaults and disable autocommit. Release after closing cursors and resolving the transaction. Drop connections after failed cleanup. Packages carrying session state require an explicit reset policy. Shutdown blocks new borrowing, drains active sessions to a deadline and allows a later close attempt.
+## Application responsibilities
 
-Applications select the commit boundary by opening a transaction. Helper DML delegates to the innermost matching scope on the calling thread and task by default and fails if the current scope belongs to another alias. Strict mode requires exactly one active scope for implicit DML. A confirmed commit followed by cleanup failure raises PostCommitCleanupError. An unconfirmed commit requires reconciliation.
-
-Only acquire before application SQL is eligible for bounded transient retry. Preserve an unknown commit outcome for reconciliation by the MES run ID. Log alias, operation, correlation ID, duration, stage and sanitized error code. Separate pool wait time from execution time. Applications supply credentials, transport configuration and logger handlers.
-
-Test lifecycle failures, result shapes, thread ownership and retries offline. Use dedicated Oracle environments for driver behavior, batch atomicity, package signatures, timeout and commit failure scenarios. Thin and Thick integration suites run in separate processes. Implementation status is tracked in PROGRESS.md.
+The caller supplies credentials, database privileges, business SQL, commit boundaries and log handlers. Pooled rollback alone cannot establish a clean application context for every PL/SQL package. Agree a reset policy with the DBA before sharing stateful sessions. See [security review](SECURITY_REVIEW.md) and [verification scope](PROGRESS.md).

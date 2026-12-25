@@ -1,17 +1,22 @@
-## Roadmap
+# Roadmap
 
-| Phase | Task | Proposed milestone |
-|---|---|---|
-| Local environment | 00 | Installed |
-| Planning & Foundation | 01–04 | v0.1.0 |
-| Connection Management | 05–08 | v0.2.0 |
-| SQL Execution | 09–13 | v0.3.0 |
-| Transaction Management | 14–16 | v0.4.0 |
-| Oracle Advanced Features | 17–20 | v0.5.0 |
-| Enterprise Reliability | 21–25 | v0.6.0 |
-| Testing & Release | 26–30 | v0.9.0 → v1.0.0 if eligible |
+[Documentation](README.md) · [Test evidence](PROGRESS.md) · [Release gates](RELEASE.md#release-gates)
 
-## Checklist
+## Open work
+
+- [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. 0.2.2 installers and offline QA kit built. Verify both kits, rollback and Oracle connectivity at a test station.
+- [ ] DEV-011 — MES API and station owners must confirm the missing request identity and reconciliation rules before implementation. See the repository MES plan for proposed responsibilities.
+- [ ] Factory acceptance — verify the actual client mode, grants, workload, recovery and station procedures before release approval.
+
+## Completed patches
+
+- [x] DEV-001 to DEV-007 — 0.2.1 ownership, configuration, pool statistics and packaging.
+- [x] DEV-008 — Explicit and strict transaction routing, including Oracle observer verification.
+- [x] DEV-009 — Shutdown timeout validation, admission and retry checks.
+- [x] DEV-010 — Align agent instructions, API examples, release checks and evidence.
+
+## Completed library tasks
+
 - [x] TASK-00 — Local Oracle Environment
 - [x] TASK-01 — Analyze C# DbHelper
 - [x] TASK-02 — Architecture & API contracts
@@ -45,14 +50,18 @@
 - [x] TASK-30 — Packaging & Release
 - [x] TASK-31 — Transaction Ownership & Reliability Hardening
 - [x] TASK-32 — Final API Review & Rebuild Release Package
-- [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. Verify distributed bundles, rollback and Oracle connectivity at a test station.
 
-## 0.2.2 follow-up
+## Original milestone estimates
 
-- [x] DEV-008 — Explicit and strict transaction routing, including Oracle observer verification.
-- [x] DEV-009 — Shutdown timeout validation, admission and retry checks.
-- [x] DEV-010 — Align agent instructions, API examples, release checks and evidence.
-- MES follow-up starts with DEV-011 at the application layer. Confirm the incomplete requirements with the MES team before implementation.
+The initial plan assigned tentative version numbers to each phase. Several features shipped earlier. Use the [changelog](../CHANGELOG.md) to identify the content of a particular build.
 
-
-The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.
+| Phase | Task | Proposed milestone |
+|---|---|---|
+| Local environment | 00 | Installed |
+| Planning & Foundation | 01–04 | v0.1.0 |
+| Connection Management | 05–08 | v0.2.0 |
+| SQL Execution | 09–13 | v0.3.0 |
+| Transaction Management | 14–16 | v0.4.0 |
+| Oracle Advanced Features | 17–20 | v0.5.0 |
+| Enterprise Reliability | 21–25 | v0.6.0 |
+| Testing & Release | 26–30 | v0.9.0 → v1.0.0 if eligible |

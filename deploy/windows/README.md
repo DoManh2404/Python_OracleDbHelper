@@ -36,3 +36,7 @@ For an offline build, add `--offline` followed by the matching extracted Windows
 Hosted Windows x64 CI passed both Python targets at commit `58c5d66`. The jobs built their own bundles and checked installation, Thin import, version, `py.typed`, offline tests and rejection of an altered wheel. CI installs pytest separately. For a disconnected station, stage test dependencies and the matching tests in advance.
 
 Record the distributed ZIP checksums, test both extracted bundles in paths containing spaces, verify the previous installation still starts and check connectivity against the authorized Oracle test schema. Record station results separately. Validate Thick in a separate process if deployed.
+
+## Disconnected station tests
+
+After building both release ZIPs, run `python deploy/windows/build_qa.py dist/0.2.2` from the repository root. For offline assembly append `--offline PATH` pointing to the extracted QA wheelhouse. The QA ZIP includes both release ZIPs, pinned test wheels, the offline test files and [Vietnamese instructions](HUONG_DAN.md). Verify the outer checksum before extraction. Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from its extracted directory. Each run installs into a temporary venv and leaves existing installations unchanged. Use the matching inner ZIP for a persistent installation.

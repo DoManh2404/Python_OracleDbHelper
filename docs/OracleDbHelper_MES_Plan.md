@@ -1,5 +1,7 @@
 # OracleDbHelper và MES nhà máy — Kế hoạch giao việc và nghiệm thu
 
+[Mục lục](README.md) · [Kết quả kiểm thử](PROGRESS.md#acceptance-review) · [Hướng dẫn tại trạm](../deploy/windows/HUONG_DAN.md)
+
 **Mục tiêu** · Từ lúc trạm kiểm tra SN đến khi MES xác nhận kết quả, mỗi lượt test hợp lệ phải truy vết được, có đủ dữ liệu và chỉ chuyển trạng thái sản phẩm một lần khi chốt kết quả. Khi mất phản hồi, trạm phải phân biệt được kết quả đã lưu, chưa lưu và còn phải đối soát.
 
 **Tiếp theo.** DEV-008, DEV-009 và DEV-010 đã hoàn tất. Nhóm thư viện và QA tiếp tục nghiệm thu TASK-33 tại trạm. Nhóm MES và trạm thống nhất khóa chống ghi trùng của DEV-011 rồi dựng luồng tối thiểu của DEV-016 để QA có thể thử lỗi sớm.
@@ -12,10 +14,10 @@ Bảng sắp theo thứ tự triển khai. Các việc cùng đợt có thể ch
 
 | Đợt | Mã                  | Việc cần bàn giao                        | Ưu tiên         | Chủ trì             | Điều kiện bắt đầu hoặc hoàn tất                |
 | --- | ------------------- | ---------------------------------------- | --------------- | ------------------- | ---------------------------------------------- |
-| 1   | [DEV-008](#dev-008) | Chọn đúng transaction khi ghi xen kẽ     | Trung bình      | Python              | Chốt trong 0.2.2                               |
-| 1   | [DEV-009](#dev-009) | Chặn timeout sai trước khi đóng pool     | Thấp            | Python              | Song song DEV-008                              |
-| 1   | [DEV-010](#dev-010) | Rà soát hướng dẫn cho agent đã cập nhật  | Cao             | Python và QA        | Đối chiếu bản cuối DEV-008 và DEV-009          |
-| 1   | [TASK-33](#task-33) | Nghiệm thu cài offline trên Windows x64  | Cao             | QA Windows          | Chuẩn bị máy ngay, kiểm tra đúng gói phát hành |
+| 1   | [DEV-008](#dev-008) | Chọn đúng transaction khi ghi xen kẽ     | Trung bình      | Python              | Đã hoàn thành 0.2.2                               |
+| 1   | [DEV-009](#dev-009) | Chặn timeout sai trước khi đóng pool     | Thấp            | Python              | Đã hoàn thành 0.2.2                              |
+| 1   | [DEV-010](#dev-010) | Rà soát hướng dẫn cho agent đã cập nhật  | Cao             | Python và QA        | Đã đối chiếu DEV-008 và DEV-009          |
+| 1   | [TASK-33](#task-33) | Nghiệm thu cài offline trên Windows x64  | Cao             | QA Windows          | Đã build, chờ nghiệm thu tại trạm |
 | 2   | [DEV-011](#dev-011) | Chống ghi trùng và đối soát kết quả      | **Khẩn cấp**    | MES API             | Khởi động cùng đợt 1, nghiệm thu đợt 2         |
 | 2   | DEV-012 | Cô lập trạng thái Oracle giữa hai trạm   | Cao             | Python và DBA       | Có schema thử và quy ước trạng thái phiên      |
 | 2   | DEV-015 | Kiểm thử sự cố và phục hồi               | Cao             | QA và DBA           | Có DEV-011 và luồng tối thiểu DEV-016          |
@@ -98,11 +100,15 @@ Bảng sắp theo thứ tự triển khai. Các việc cùng đợt có thể ch
 
 **Xác minh bộ cài offline trên Windows x64** · QA Windows và kỹ sư đóng gói. [Roadmap](ROADMAP.md) vẫn để mở nghiệm thu tại trạm. [Windows CI](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) đã qua cp312 và cp313 tại commit `58c5d66`, gồm cả kiểm tra sai hash. Các mục dưới đây áp dụng cho gói thực tế bàn giao.
 
-**Việc cần làm**
+**Bộ cài đã chuẩn bị**
 
-1. Theo [hướng dẫn Windows](../deploy/windows/README.md), tạo ZIP và SHA-256 cho `cp312` và `cp313` từ cùng wheel ứng viên. Dùng đúng phiên bản từ `pyproject.toml`, cập nhật tên tệp minh họa khi phát hành.
-2. Chạy riêng trên Windows x64 với CPython chuẩn 3.12 và 3.13. Đối chiếu SHA-256 với nguồn bàn giao, giải nén vào đường dẫn có dấu cách, ngắt truy cập kho gói rồi chạy [install.py](../deploy/windows/install.py) vào venv mới.
-3. Kiểm tra bằng interpreter vừa tạo. Chuẩn bị riêng pytest và mã test nếu cần chạy bộ test ngoại tuyến. Giữ bản cài trước để thử chuyển lại. Làm phép thử sai hash trên bản sao.
+Hai gói cp312 và cp313 dùng chung wheel 0.2.2. Bộ QA chứa cả hai gói, pytest và 228 bài offline. Xem [SHA-256 và phạm vi kiểm tra](PROGRESS.md#windows-kits).
+
+**Các bước tại trạm**
+
+1. Đối chiếu SHA-256 của ZIP QA với nguồn bàn giao tin cậy trước khi giải nén. Chuẩn bị CPython x64 chuẩn và ngắt truy cập kho gói.
+2. Làm theo [hướng dẫn tiếng Việt](../deploy/windows/HUONG_DAN.md). Chạy `py -3.12 -I verify.py` và `py -3.13 -I verify.py` trong thư mục QA đã giải nén. Ghi log riêng cho từng phiên bản. Lệnh tự tạo venv tạm, thử sai hash trên bản sao và dọn venv khi kết thúc.
+3. Dùng ZIP con phù hợp và [install.py](../deploy/windows/install.py) để cài vào venv mới nếu cần giữ bản cài. Kiểm tra khởi động môi trường cũ trước khi chuyển cấu hình.
 
 **Tiêu chí nghiệm thu**
 
@@ -110,11 +116,18 @@ Bảng sắp theo thứ tự triển khai. Các việc cùng đợt có thể ch
 - [ ] Bản sao có wheel bị chỉnh sửa bị từ chối do hash. Môi trường cũ vẫn khởi động được.
 - [ ] Ghi riêng kết quả cài đặt Windows, kết nối Oracle thử và chạy tại trạm. Nếu dùng Thick, xác minh phiên bản Oracle Client, kiến trúc x64 và tải DLL ở process riêng. Dry-run trên macOS chưa đủ để đóng TASK-33.
 
-**Bàn giao** · Ma trận Windows × Python, SHA-256, log cài, kiểm tra import, kết quả test, bằng chứng quay lại bản trước và các phần chưa xác minh.
+**Biên bản nghiệm thu** · Ghi tên máy, ngày thử, SHA-256 và đường dẫn log cho từng dòng. Không đưa thông tin đăng nhập vào biên bản.
+
+| Windows x64 | Cài và chạy 228 bài | Thử sai hash | Mở lại bản cũ | Oracle thử và MES |
+|---|---|---|---|---|
+| Python 3.12 | Chưa chạy | Chưa chạy | Chưa chạy | Chưa chạy |
+| Python 3.13 | Chưa chạy | Chưa chạy | Chưa chạy | Chưa chạy |
 
 ## 3. Bảo toàn dữ liệu khi trạm và API gặp sự cố
 
 ### DEV-011
+
+**Trạng thái** · Đề xuất chưa đủ thông tin để triển khai.
 
 **Chống ghi trùng từ lúc tạo lượt test đến lúc trả kết quả** · MES API chủ trì, phối hợp trạm và DBA. Đây là việc ưu tiên cao nhất về toàn vẹn dữ liệu.
 **Hiện trạng.** [record_measurement()](../examples/mes.py) ghi `station_events` và `station_log` trong cùng transaction. [Test mẫu](../tests/integration/test_local.py) kiểm tra một lần gửi thành công. Cần bổ sung tình huống gửi đồng thời, mất phản hồi và retest.
