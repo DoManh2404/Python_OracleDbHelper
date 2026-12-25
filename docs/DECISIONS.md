@@ -36,3 +36,4 @@
 
 - DEV-008 keeps innermost routing by default. Strict mode counts all transactions on this helper for the current thread and task, including different aliases. Explicit handles identify the intended connection even when generators share an owner. Reverse-order exit remains required.
 - DEV-009 validates all shutdown budgets against the platform threading limit before disabling admission. Cap the remaining shared budget at the original timeout to avoid rounding above the limit when subtracting monotonic timestamps.
+- DEV-010 keeps the internal MES work plan in the repository and excludes it from source distributions. Public guides and tests remain packaged. Track hosted Windows CI and acceptance of the distributed bundles at a station separately.

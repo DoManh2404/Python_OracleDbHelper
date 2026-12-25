@@ -1,5 +1,7 @@
 import math
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 from runpy import run_path
@@ -8,7 +10,7 @@ from time import perf_counter
 import oracledb
 import pytest
 
-from oracle_db_helper import IntegrityError, OracleDbHelper, Out, RowStream
+from oracle_db_helper import IntegrityError, OracleConfig, OracleDbHelper, Out, RowStream
 
 pytestmark = pytest.mark.integration
 
@@ -119,3 +121,41 @@ def test_application_can_reject_partial_batch(db: OracleDbHelper) -> None:
         raise ValueError("reject batch")
     with db.session() as session:
         assert session.scalar("select count(*) from samples where id=:id", {"id": 3102}) == 0
+
+
+def test_interleaved_generators_commit_only_b(
+    db: OracleDbHelper, local_config: OracleConfig
+) -> None:
+    sql = "insert into samples (id) values (:id)"
+    ids = {"a1": 3201, "a2": 3202, "b1": 3203}
+
+    def write(product: str) -> Generator[None, None, None]:
+        with db.transaction() as tx:
+            tx.execute(sql, {"id": ids[product + "1"]})
+            yield
+            if product == "a":
+                tx.execute_many(sql, [{"id": ids["a2"]}])
+                yield
+                raise ValueError("reject A")
+
+    with closing(write("a")) as a, closing(write("b")) as b:
+        next(a)
+        next(b)
+        assert db.pool_stats().busy == 2
+        next(a)
+        with pytest.raises(StopIteration):
+            next(b)
+        assert db.pool_stats().busy == 1
+        with pytest.raises(ValueError, match="reject A"):
+            next(a)
+    assert db.pool_stats().busy == 0
+
+    # A standalone observer cannot reuse either writer's pooled session.
+    with (
+        oracledb.connect(
+            user=local_config.user, password=local_config.password, dsn=local_config.dsn
+        ) as observer,
+        observer.cursor() as cursor,
+    ):
+        cursor.execute("select id from samples where id in (:a1, :a2, :b1)", ids)
+        assert cursor.fetchall() == [(ids["b1"],)]

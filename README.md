@@ -1,6 +1,6 @@
 # Python_OracleDbHelper
 
-A synchronous Oracle library for MES applications and test stations. Each database alias has its own connection pool. Threads in a process can share a helper. Use each session, transaction and REF CURSOR only on the thread that opened it.
+A synchronous Oracle library for MES applications and test stations. Each database alias has its own connection pool. Threads in a process can share a helper. Use each session, transaction and REF CURSOR only on the thread and asyncio task that opened it.
 
 ## Install and verify the connection
 
@@ -20,7 +20,7 @@ For Windows x64 MES computers and test stations, follow the [offline installatio
 
 ## Upgrade from 0.1.0 to 0.2.0
 
-Review calls to `db.execute()` and `db.execute_many()` before upgrading. Open a transaction even for a single write. Both methods raise `TransactionError` outside a transaction. Inside a transaction, they share the connection held by `tx` for the same thread and alias.
+Review calls to `db.execute()` and `db.execute_many()` before upgrading. Open a transaction even for a single write. Both methods raise `TransactionError` outside a transaction. Inside a transaction, they use the innermost transaction on this helper for the current thread and asyncio task by default. Its alias must match.
 
 ```python
 with db.transaction("mes") as tx:
@@ -37,6 +37,10 @@ A successful exit commits once. To reject the successful rows of a batch submitt
 For new MES applications, use `db = OracleDbHelper(databases=configs, strict_transaction=True)`. Pass the transaction object to each function that writes data. Use `tx.execute()` for single statements and `tx.execute_many()` for batches.
 
 Avoid holding a transaction across `yield`. Generators on one thread and asyncio task share the helper's transaction stack. By default (`strict_transaction=False`), a resumed generator calling `db.execute()` or `db.execute_many()` can write into the most recently opened transaction for the same alias. Strict mode raises `TransactionError` when multiple scopes are open on that helper for the current thread and task. If scopes overlap, use explicit handles and close the newest scope first.
+
+## Closing pools
+
+`db.close()` shares a 30-second default wait across pools. `db.close_alias("mes")` disables only that alias. Pass `timeout=0` to skip waiting for leases. If the pool is busy, catch `ShutdownTimeoutError`, let sessions finish and retry close. Invalid timeouts outside `[0, threading.TIMEOUT_MAX]`, including NaN, raise `ValueError` before shutdown starts.
 
 ## Examples
 

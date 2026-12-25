@@ -143,19 +143,43 @@ def test_invalid_shutdown_budget() -> None:
 
 
 @pytest.mark.parametrize("alias_only", [False, True])
-@pytest.mark.parametrize("timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    "timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("-inf"), float("nan")]
+)
 def test_invalid_shutdown_preserves_admission(
     factory: Mock, alias_only: bool, timeout: float
 ) -> None:
-    helper = OracleDbHelper({"mes": config("mes")})
-    with helper.session(), pytest.raises(ValueError):
-        if alias_only:
-            helper.close_alias("mes", timeout)
-        else:
-            helper.close(timeout)
-    with helper.session():
-        factory.return_value.close.assert_not_called()
+    mes, other = Mock(), Mock()
+    factory.side_effect = [mes, other]
+    helper = OracleDbHelper({key: config(key) for key in ("mes", "other")})
+    with helper.session("mes"), helper.session("other"):
+        with pytest.raises(ValueError):
+            if alias_only:
+                helper.close_alias("mes", timeout)
+            else:
+                helper.close(timeout)
+    with helper.session("mes"), helper.session("other"):
+        mes.close.assert_not_called()
+        other.close.assert_not_called()
     helper.close()
+
+
+def test_busy_alias_zero_timeout_then_retry(factory: Mock) -> None:
+    mes, other = Mock(), Mock()
+    factory.side_effect = [mes, other]
+    helper = OracleDbHelper({key: config(key) for key in ("mes", "other")})
+    with helper.session("mes"):
+        with pytest.raises(ShutdownTimeoutError):
+            helper.close_alias("mes", timeout=0)
+        mes.close.assert_not_called()
+        with pytest.raises(LifecycleError), helper.session("mes"):
+            pytest.fail("a draining alias must reject new sessions")
+        with helper.session("other"):
+            other.close.assert_not_called()
+    helper.close_alias("mes", timeout=0)
+    mes.close.assert_called_once()
+    helper.close()
+    other.close.assert_called_once()
 
 
 @pytest.mark.parametrize("alias_only", [False, True])

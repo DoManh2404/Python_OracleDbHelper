@@ -1,5 +1,6 @@
 include CHANGELOG.md
 recursive-include docs *.md
+exclude docs/*OracleDbHelper_MES_Plan.md
 recursive-include examples *.py
 recursive-include tests *.py
 include infra/oracle-local/compose.yaml

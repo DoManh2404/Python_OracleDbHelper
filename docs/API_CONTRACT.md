@@ -159,10 +159,10 @@ Configure handlers on the standard oracle_db_helper logger in the application. U
 
 Security controls, deployment assumptions and review limitations are recorded in SECURITY_REVIEW.md.
 
-## 0.2.1 compatibility and ownership
+## 0.2.2 compatibility and ownership
 
 The minimum driver is oracledb 26.2.0. The installed package includes py.typed. Pool sizes, increments and millisecond timeout fields accept at most 2,147,483,647. The transport timeout accepts at most 2,147,483 seconds. Existing lower bounds apply.
 
 A pool resolves its DSN or TNS alias once before opening. Conflicting pool limits, wait mode, timeout, retry and server DN matching settings raise ConnectionConfigurationError before pool creation. While open, pool_stats reports the native pool maximum.
 
-Each session, transaction and stream belongs to its opening thread and asyncio task. The keyword-only constructor option `strict_transaction=False` preserves innermost routing. With `strict_transaction=True`, after checking the innermost alias, helper writes raise `TransactionError` if this helper has more than one transaction for that owner, even across aliases. This check precedes SQL execution and batch iteration. Generators share their owner's stack across `yield`. Prefer passing explicit handles and calling `tx.execute()` or `tx.execute_many()` to keep each write on its intended connection. Closing nested transactions out of order invalidates the affected scopes. Each rolls back on exit. Cancellation escaping a transaction or pending at commit prevents commit. Driver calls remain synchronous.
+Each session, transaction and stream belongs to its opening thread and asyncio task. Since 0.2.2, the keyword-only constructor option `strict_transaction=False` preserves innermost routing. With `strict_transaction=True`, after checking the innermost alias, helper writes raise `TransactionError` if this helper has more than one transaction for that owner, even across aliases. This check precedes SQL execution and batch iteration. Generators share their owner's stack across `yield`. Prefer passing explicit handles and calling `tx.execute()` or `tx.execute_many()` to keep each write on its intended connection. Closing nested transactions out of order invalidates the affected scopes. Each rolls back on exit. Cancellation escaping a transaction or pending at commit prevents commit. Driver calls remain synchronous.

@@ -27,14 +27,15 @@ Read docs/PROGRESS.md, then the sections of docs/API_CONTRACT.md and docs/ARCHIT
   type, or exception type must change, identify affected callers and update usage
   examples in the same change.
 - Add type hints to new public APIs and document the behavior callers can rely on.
-  For example, if a query succeeds with no rows, `fetch_one()` should return
-  `None` and `fetch_all()` should return `[]` by default. If Oracle reports an
-  error, propagate the exception to the caller.
+  On an empty SELECT, `session.query_one()` returns `None` and `session.query()`
+  retains column metadata with `rows == ()`. `session.query_scalar()` (also
+  `scalar()`) raises `NoDataError` for no row and returns `None` for SQL NULL.
+  Preserve the library exception hierarchy and chain driver failures.
 - Add an abstraction or dependency only when a concrete use case calls for it.
 
 ## Connections and transactions
 
-- If the project has not selected a driver, use `python-oracledb` (`import oracledb`).
+- Use the python-oracledb driver specified in pyproject.toml.
   Accept connection settings from the application. Importing the package must
   never open a database connection.
 - Code that opens a cursor must close it, including on exceptions. Code that
@@ -43,12 +44,23 @@ Read docs/PROGRESS.md, then the sections of docs/API_CONTRACT.md and docs/ARCHIT
 - Execute all statements in a transaction on the same connection. A helper that
   executes an individual statement must never enable autocommit, commit, or
   roll back on its own.
-- If the library provides a `transaction()` context manager, commit only after
-  the entire block succeeds. If an operation raises an exception that leaves the
-  block, roll back and re-raise the exception.
+- Keep sessions, streams and transactions on their opening thread and asyncio task.
+  Pass `tx` to functions that write. Avoid keeping scopes open across `yield`.
+  Close overlapping scopes in reverse order. By default, helper DML selects the
+  innermost scope and requires a matching alias. With `strict_transaction=True`,
+  reject implicit writes when that owner has multiple scopes on the helper,
+  before executing SQL or consuming batch input.
+- In `transaction()`, commit only after the entire block succeeds. If an exception
+  escapes, roll back and re-raise it. A caught driver execution error still
+  leaves the transaction rollback-only.
 - Keep DDL such as `CREATE` and `ALTER` outside business transactions because
   Oracle can commit implicitly. If the connection drops during commit and the
-  outcome is unknown, report that uncertainty and do not retry the write automatically.
+  outcome is unknown, raise `CommitOutcomeUnknownError` and reconcile before
+  another write. `PostCommitCleanupError` means commit succeeded. Never replay
+  DML automatically. Only transient acquisition failures before SQL may be retried.
+- Validate close timeouts in seconds against `[0, threading.TIMEOUT_MAX]` before
+  changing admission state. Invalid values raise `ValueError`. After a valid
+  drain timeout, retry close when leases are returned.
 
 ## SQL, credentials, and logging
 
@@ -70,6 +82,9 @@ Read docs/PROGRESS.md, then the sections of docs/API_CONTRACT.md and docs/ARCHIT
 - Test transaction changes against a dedicated Oracle test schema. Execute two
   writes in one transaction and deliberately make the second write fail. After
   rollback, use a separate connection to verify that the first write was not persisted.
-- Run the checks defined in the repository. At handoff, report the commands,
-  their results, and which behaviors were verified against an Oracle database.
+- Follow the commands in [RELEASE.md](docs/RELEASE.md) from the repository root.
+  CI covers Python 3.12 and 3.13, branch-aware coverage of at least 95%, Ruff,
+  strict mypy, builds and installed types. Keep the version in pyproject.toml
+  and verify `py.typed` in the wheel. Separate Windows CI from station acceptance.
+- At handoff, report the commands, results and behaviors verified against Oracle.
   If only unit tests ran, identify the integration behavior that remains unverified.

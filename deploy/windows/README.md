@@ -1,18 +1,18 @@
-# OracleDbHelper 0.2.1 for Windows x64
+# OracleDbHelper 0.2.2 for Windows x64
 
 Install standard x64 CPython with venv and ensurepip first. Choose cp312 for Python 3.12 or cp313 for Python 3.13. Each ZIP includes the library, Thin driver and all required wheels. Manage Python, the MES application and any Oracle Client for Thick mode separately.
 
 ## Install at a test station
 
-1. Transfer the ZIP and obtain its SHA-256 checksum from a trusted internal release channel. In PowerShell, run `Get-FileHash .\oracle_db_helper-0.2.1-cp313-win_amd64.zip -Algorithm SHA256` with the matching filename. Compare the result before extraction.
+1. Transfer the ZIP and obtain its SHA-256 checksum from a trusted internal release channel. In PowerShell, run `Get-FileHash .\oracle_db_helper-0.2.2-cp313-win_amd64.zip -Algorithm SHA256` with the matching filename. Compare the result before extraction.
 2. Extract into a fresh directory and open PowerShell in the directory containing install.py. Choose the command for your Python version. If using the full path to python.exe instead of py, omit the version selector.
 
 ```powershell
-py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-021-py313"
+py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-py313"
 ```
 
 ```powershell
-py -3.12 -I .\install.py "$env:LOCALAPPDATA\MES\odh-021-py312"
+py -3.12 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-py312"
 ```
 
 3. The installer uses only bundled wheels, verifies hashes, runs pip check and tests the Thin import. The Interpreter line shows the path to python.exe on success. Installation runs offline without an Oracle account.
@@ -22,11 +22,17 @@ If installation stops midway, retain the old environment and retry with a fresh 
 
 ## Build from the repository
 
-From the repository root, use Python with pip and the release wheel for 0.2.1. These commands download wheels using pinned hashes and create ZIP files in dist/0.2.1/windows.
+From the repository root, use Python with pip and the release wheel for 0.2.2. These commands download wheels using pinned hashes and create ZIP files in dist/0.2.2/windows.
 
 ```powershell
-python deploy/windows/bundle.py cp312 dist/0.2.1
-python deploy/windows/bundle.py cp313 dist/0.2.1
+python deploy/windows/bundle.py cp312 dist/0.2.2
+python deploy/windows/bundle.py cp313 dist/0.2.2
 ```
 
 For an offline build, add `--offline` followed by the matching extracted Windows wheelhouse directory. Verify the helper wheel's SHA-256 before distributing a new build.
+
+## TASK-33 evidence
+
+Hosted Windows x64 CI passed both Python targets at commit `58c5d66`. The jobs built their own bundles and checked installation, Thin import, version, `py.typed`, offline tests and rejection of an altered wheel. CI installs pytest separately. For a disconnected station, stage test dependencies and the matching tests in advance.
+
+Record the distributed ZIP checksums, test both extracted bundles in paths containing spaces, verify the previous installation still starts and check connectivity against the authorized Oracle test schema. Record station results separately. Validate Thick in a separate process if deployed.

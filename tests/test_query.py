@@ -56,7 +56,8 @@ def test_empty_and_null(database: tuple[OracleDbHelper, Mock, Mock]) -> None:
     cursor.fetchone.side_effect = [None, (None,), (None,), None, (3,)]
     with helper.session() as session:
         result = session.query(sql)
-        assert not result.rows and result.columns
+        assert result.rows == ()
+        assert result.columns == (Column("V", oracledb.DB_TYPE_NUMBER),) * 2
         assert session.query_one(sql) is None
         assert session.query_one(sql) == (None,)
         assert session.query_scalar(sql) is None

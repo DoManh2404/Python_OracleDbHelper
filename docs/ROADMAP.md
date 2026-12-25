@@ -45,7 +45,14 @@
 - [x] TASK-30 — Packaging & Release
 - [x] TASK-31 — Transaction Ownership & Reliability Hardening
 - [x] TASK-32 — Final API Review & Rebuild Release Package
-- [ ] TASK-33 — Windows x64 offline packages built. Native Windows execution pending.
+- [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. Verify distributed bundles, rollback and Oracle connectivity at a test station.
+
+## 0.2.2 follow-up
+
+- [x] DEV-008 — Explicit and strict transaction routing, including Oracle observer verification.
+- [x] DEV-009 — Shutdown timeout validation, admission and retry checks.
+- [x] DEV-010 — Align agent instructions, API examples, release checks and evidence.
+- MES follow-up starts with DEV-011 at the application layer. Confirm the incomplete requirements with the MES team before implementation.
 
 
 The checklist records delivered work. Later milestone scopes require reconciliation with the approved v1 contract before implementation.

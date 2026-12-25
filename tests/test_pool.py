@@ -243,7 +243,9 @@ def test_statistics_unavailable(factory: Mock, owner: NativePool) -> None:
         owner.open()
 
 
-@pytest.mark.parametrize("timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    "timeout", [-1, TIMEOUT_MAX * 4, float("inf"), float("-inf"), float("nan")]
+)
 def test_invalid_close_preserves_pool(factory: Mock, owner: NativePool, timeout: float) -> None:
     owner.open()
     with owner.acquire(), pytest.raises(ValueError):

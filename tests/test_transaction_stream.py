@@ -482,3 +482,63 @@ def test_default_nested_writes_select_innermost(
         helper.execute(DML, {"id": 1})
     first.cursor.assert_not_called()
     second.cursor.return_value.execute.assert_called_once_with(DML, {"id": 1})
+
+
+@pytest.mark.parametrize(
+    ("db", "route", "expected_a", "expected_b"),
+    [
+        (False, "implicit", ["A1"], ["B1", "A2"]),
+        (True, "blocked", ["A1"], ["B1"]),
+        (False, "explicit", ["A1", "A2"], ["B1"]),
+        (True, "explicit", ["A1", "A2"], ["B1"]),
+    ],
+    indirect=["db"],
+)
+def test_resuming_outer_generator_before_inner_commit(
+    db: tuple[OracleDbHelper, Mock, Mock, Mock],
+    route: str,
+    expected_a: list[str],
+    expected_b: list[str],
+) -> None:
+    helper, pool, first, _ = db
+    first.transaction_in_progress = True
+    second = Mock(transaction_in_progress=False)
+    pool.acquire.side_effect = [first, second]
+
+    def write(product: str) -> Generator[None, None, None]:
+        with helper.transaction() as tx:
+            tx.execute(DML, {"id": product + "1"})
+            yield
+            if product == "A":
+                if route == "blocked":
+                    with pytest.raises(TransactionError, match="Multiple active"):
+                        helper.execute(DML, {"id": "A2"})
+                elif route == "implicit":
+                    # Compatibility mode selects B even though A resumed.
+                    helper.execute(DML, {"id": "A2"})
+                else:
+                    tx.execute(DML, {"id": "A2"})
+                yield
+                raise ValueError("reject A")
+
+    with closing(write("A")) as a, closing(write("B")) as b:
+        next(a)
+        next(b)
+        next(a)
+        with pytest.raises(StopIteration):
+            next(b)
+        second.commit.assert_called_once()
+        first.rollback.assert_not_called()
+        with pytest.raises(ValueError, match="reject A"):
+            next(a)
+
+    for conn, expected in ((first, expected_a), (second, expected_b)):
+        assert conn.cursor.return_value.execute.call_args_list == [
+            call(DML, {"id": value}) for value in expected
+        ]
+    first.rollback.assert_called_once()
+    first.commit.assert_not_called()
+    second.rollback.assert_not_called()
+    assert pool.release.call_args_list == [call(second), call(first)]
+    with pytest.raises(TransactionError):
+        helper.execute(DML, {"id": "expired"})
