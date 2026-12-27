@@ -12,6 +12,7 @@
 - [x] DEV-016 phase 2 — [Simulation and independent Oracle verification](MES_STATION.md).
 - [x] DEV-017 — [Policy B local storage and restart checks](MES_OUTAGE.md).
 - [x] DEV-018 — [Exploratory TASK-00 comparison](MES_LOAD.md) with pool maxima 2 and 3.
+- [x] DEV-016 phase 4 preparation — [macOS rehearsal using the TASK-33 helper wheel](MES_STATION.md#phase-4-macos-rehearsal).
 
 ## Open work
 

@@ -63,6 +63,39 @@ The screenshot summarizes the station display lines captured from the Python 3.1
 
 Wrong route, wrong step, unknown SN and denied access were rejected before opening a run. Tests also revoke permission between the receipt lookup and the write transaction. A completed scan cannot authorize a new measurement. A retest needs explicit permission and the current completed predecessor.
 
+## Phase 4 macOS rehearsal
+
+On 2026-12-27 the [Oracle station tests](../tests/integration/test_mes_station_oracle.py)
+repeated D16-A through D16-D and added D16-E on TASK-00 with the [TASK-33
+helper wheel](PROGRESS.md#windows-kits). The screenshot above is from the
+earlier simulation. The following observations are from the new automated
+test, with synthetic inputs, a temporary SQLite file and an independent
+Oracle reader. No physical device was connected.
+
+| D16-E action | Durable station state | Oracle observation | Gate |
+|---|---|---|---|
+| Attempt offline scan, then scan online with start-e | Offline rejected before API, online READY | First run OPEN | HOLD |
+| Store 3,200,000 uV as result-e while disconnected | PASS queued, UNSENT | No dispatch | HOLD |
+| Drop the reply after real commit and reopen the same queue | UNRESOLVED | One matching PASS receipt | HOLD |
+| Look up the original receipt with write transactions disabled | CONFIRMED | Current PASS | ADVANCE only while online and authorized |
+| Open retest-e against the first run | First receipt still CONFIRMED | New current run OPEN, prior PASS retained | HOLD for prior PASS |
+| Store 3,199,999 uV as retest-result-e and synchronize | Both CONFIRMED, zero pending | New current FAIL, first PASS retained | HOLD for both |
+
+The test simulates network status and a lost response in Python. Reopening
+SQLite checks persisted state. It does not simulate a station power failure.
+After recording, use [outbox status and the live gate](MES_OUTAGE.md#station-example)
+instead of the original cycle display. A confirmed historical receipt alone
+cannot release the product.
+
+To repeat, use the repository tests with the installed helper and matching
+native dependencies in an isolated macOS environment. From the checkout,
+set `PYTHON` to that environment's interpreter. Keep the TASK-00 fixture
+on the local test host. The offline Windows QA ZIP excludes Oracle tests.
+
+```sh
+ORACLE_HELPER_LOCAL_TEST=1 "$PYTHON" -I -m pytest -qs tests/integration/test_mes_station_oracle.py
+```
+
 ## Independent verification
 
 Use a standalone observer after writer scopes close. Bind the authorized scope and synthetic SN. Each run starts OPEN. A saved receipt records its terminal verdict. The product points to the latest run only. Check the predecessor link to reconstruct order when timestamps coincide.
@@ -82,6 +115,28 @@ order by s.started_at, s.run_id
 ```
 
 ## Physical acceptance
+
+**Pending.** Complete [TASK-33](../deploy/windows/STATION_GUIDE.md) for the
+intended Windows interpreter. Confirm the target session policy, rollback
+behavior, local queue permissions and approved load and recovery limits before
+sign-off. Use a dedicated test destination and approved synthetic products.
+
+For each station, record date, operator, station ID, application build, ZIP
+SHA-256, OS, Python, driver and client mode, scanner, instrument, calibration
+reference, rule version and approved limits. Use a fresh copy of this table
+for each configuration. Attach sanitized screen captures, independent query
+results and physical gate observations. Retain original keys in the authorized
+test record only. On a discrepancy hold the product and reconcile before
+another write. No automatic resubmission is permitted.
+
+| Case | Required evidence | Actual result and evidence reference |
+|---|---|---|
+| A | PASS, FAIL, authorized retest and denied retest with preserved history | Pending |
+| B | Denied scope, wrong identity and missing or contradictory measurement | Pending |
+| C | Expired run, no receipt and physical hold | Pending |
+| D | Lost replies, no false save, one exact receipt and revoked access | Pending |
+| E | Durable recovery, gate blocked offline and prior PASS blocked by retest | Pending |
+
 
 | Owner | Outstanding evidence | Sign-off |
 |---|---|---|

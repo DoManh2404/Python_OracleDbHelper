@@ -268,6 +268,7 @@ For example, three processes each with two aliases targeting one database and ma
 - [x] Trace SN, station, operation, timestamps, identifiers, measurements and state history for every accepted run. Station, API and independent database views agree. Retests retain prior history.
 - [x] On lost confirmation, never display a false save or allow unauthorized progression. Reconciliation yields one finalization. QA records simulated and physical station results separately.
 
+- [x] [Phase 4 macOS rehearsal](MES_STATION.md#phase-4-macos-rehearsal) with the TASK-33 helper wheel and policy B.
 - [ ] Phase 4 requires physical station evidence and sign-off by MES, station and QA owners.
 
 **Deliverables.** Sequence diagram, sanitized test inputs, SN and run outcome matrix, screenshots, verification queries and sign-off by MES, station and QA owners.

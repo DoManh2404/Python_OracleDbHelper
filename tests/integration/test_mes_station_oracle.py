@@ -299,3 +299,68 @@ def test_interrupted_dispatch(
             )
             assert cursor.fetchall() == [("OPEN", 0)]
     assert server.db.pool_stats().busy == 0
+
+
+def test_station_handoff(runs: StationRuns, local_config: OracleConfig, tmp_path: Path) -> None:
+    """Recover a durable PASS, then invalidate its gate when a retest opens."""
+    enabled = True
+    station = replace(runs, authorized=lambda: enabled)
+    api = Monitor(station)
+    path = tmp_path / "station queue.sqlite"
+    box = Outbox.provision(path, api)
+    scan = Start("start-e", "D16-E")
+    with pytest.raises(Conflict):
+        box.scan(scan, online=False)
+    assert api.counts()["start_requests"] == 0
+    first = box.scan(scan, online=True)
+    assert first.run_id and runs.db.pool_stats().busy == 0
+    observe(local_config, first, first.run_id, "OPEN")
+    key = "result-e"
+    box.record(first, key, 3200000)
+    assert first.reading and first.reading.verdict == "PASS"
+    assert box.sync_one(online=False) is None and box.status(key) == "UNSENT"
+    assert not box.can_advance(key, first.run_id, online=True)
+    print("D16-E", first.display())
+
+    send = api.finalize
+
+    def lose_reply(reading: Reading) -> str:
+        send(reading)
+        raise TimeoutError
+
+    with patch.object(api, "finalize", side_effect=lose_reply) as dispatch:
+        assert box.sync_one(online=True) == "UNRESOLVED"
+        dispatch.assert_called_once_with(first.reading)
+    assert api.counts()["finalize_new"] == 1
+    observe(local_config, first, first.run_id, "PASS")
+    restored = Outbox(path, Monitor(station))
+    assert not restored.can_advance(key, first.run_id, online=True)
+    print("D16-E PASS UNRESOLVED HOLD")
+    sleep(1.02)
+    with patch.object(runs.db, "transaction", side_effect=AssertionError("Write replay")):
+        assert restored.sync_one(online=True) == "CONFIRMED"
+        assert not restored.can_advance(key, first.run_id, online=False)
+        assert restored.can_advance(key, first.run_id, online=True)
+        enabled = False
+        assert not restored.can_advance(key, first.run_id, online=True)
+        enabled = True
+    print("D16-E PASS CONFIRMED ADVANCE online, HOLD offline or denied")
+
+    retest = restored.scan(Start("retest-e", "D16-E", first.run_id), online=True)
+    assert retest.run_id and retest.run_id != first.run_id
+    assert runs.db.pool_stats().busy == 0
+    observe(local_config, first, retest.run_id, "OPEN")
+    observe(local_config, retest, retest.run_id, "OPEN")
+    assert not restored.can_advance(key, first.run_id, online=True)
+    second_key = "retest-result-e"
+    restored.record(retest, second_key, 3199999)
+    assert retest.reading and retest.reading.verdict == "FAIL"
+    sleep(1.02)
+    assert restored.sync_one(online=True) == "CONFIRMED"
+    assert restored.counts().confirmed == 2 and restored.counts().pending == 0
+    assert not restored.can_advance(second_key, retest.run_id, online=True)
+    assert not restored.can_advance(key, first.run_id, online=True)
+    for cycle in (first, retest):
+        observe(local_config, cycle, retest.run_id, "FAIL")
+    assert runs.db.pool_stats().busy == 0
+    print("D16-E retest FAIL CONFIRMED HOLD, previous PASS HOLD")

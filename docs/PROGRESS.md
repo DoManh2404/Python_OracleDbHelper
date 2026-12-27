@@ -12,7 +12,7 @@
 | DEV-013 | Local capacity verified, DBA allocation pending | [Session counts](#dev-013) |
 | DEV-014 | Local telemetry verified, factory routing pending | [Alert checks](#dev-014) |
 | DEV-015 | Failed rollback fixed locally on Thin 26.2.0 | [Fault matrix](#dev-015) |
-| DEV-016 | Simulation passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
+| DEV-016 | Phase 4 macOS rehearsal passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
 | DEV-017 | Policy B verified locally, field load test pending | [Station handoff](#dev-017) |
 | DEV-018 | TASK-00 exploration complete, field approval pending | [Load and recovery](#dev-018) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
@@ -196,6 +196,16 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 - A temporary sdist, wheel and three offline ZIPs built. The extracted QA suite passed 251 tests on each installed wheel environment on macOS. Both exposed py.typed and passed uv pip check. A Python 3.13 offline resolver cache miss was resolved using the locked dependency environment. Existing ZIP checksums passed and distribution files were preserved. No native Windows, Thick mode, hosted CI or factory tests ran.
 
 ## DEV-016
+
+### Phase 4 preparation · 2026-12-27
+
+- [Station matrix and field worksheet](MES_STATION.md#phase-4-macos-rehearsal). The three TASK-33 ZIP checksums passed. Verified installed helper files against the identical 0.2.2 wheel in each runtime ZIP. Used native macOS arm64 driver dependencies and the checkout's simulated station.
+- On Python 3.12.16 and 3.13.18, `ORACLE_HELPER_LOCAL_TEST=1 "$PYTHON" -I -m pytest -qs -m integration` passed 31 tests per interpreter, 285 deselected and zero skips. Oracle 23.26.3.0.0 Thin 26.2.0 on TASK-00 verified all seven station cases. The new D16-E case recovered a lost PASS via read-only lookup, blocked offline and denied access, and invalidated the old gate as soon as a retest opened. The observer confirmed both histories and the final FAIL. No borrowed leases remained.
+- Rechecked DEV-012 isolation, DEV-015 rollback disposal including the neighboring session, and DEV-017 recovery in the same suite. Reviewed [DEV-018](MES_LOAD.md) and retained the local two-connection maximum. No load rerun or field capacity claim. Restored TASK-00 and Colima to stopped.
+- Locked uv sync, dependency checks, 285 offline tests (31 deselected), 96.73% branch-aware coverage, Ruff and strict mypy (44 files) passed on both interpreters. Default 3.13 pytest passed 285 with 31 opt-in skips.
+- Windows, Thick mode, actual scanner, instrument, interlock, station outages and owner approvals remain pending. No library, installer or station policy change.
+
+### Earlier phase 2 simulation
 
 - [Simulated station acceptance](MES_STATION.md) passed on Oracle 23.26.3.0.0 Thin with driver 26.2.0. The new application example uses a separate station rule table. No library API, runtime dependency or version changed. Factory rules, Windows station evidence and MES, station and QA sign-off are pending.
 - Eleven offline cases and three new Oracle scenarios passed. A standalone connection verified scan identity, run history, timestamps, verdict and voltage. Busy leases returned to zero before measurement. A prior PASS stopped granting advancement after retest. Lost start and result responses were simulated after commit. Read-only reconciliation recovered one receipt without replay. See the [captured simulation output](mes-station.png).
