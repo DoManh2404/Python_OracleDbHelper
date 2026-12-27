@@ -12,6 +12,7 @@
 | DEV-013 | Local capacity verified, DBA allocation pending | [Session counts](#dev-013) |
 | DEV-014 | Local telemetry verified, factory routing pending | [Alert checks](#dev-014) |
 | DEV-015 | **Failed rollback blocks DEV-018** | [Fault matrix](#dev-015) |
+| DEV-016 | Simulation passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
 | TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
@@ -161,3 +162,11 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 - Python 3.12.16 and 3.13.18 each passed locked uv sync and dependency checks, 251 offline tests (23 deselected), 96.61% branch-aware coverage, Ruff and strict mypy on 38 files including the three MES modules. A separate broad mypy run over all examples reported two errors in the optional FastAPI example because FastAPI was absent. No new dependency was added. The default 3.13 pytest run passed 251 and skipped 23 opt-in cases. Restored the initially stopped TASK-00 container and Colima profile.
 - Each separate Oracle 23.26.3.0.0 Thin integration run with python-oracledb 26.2.0 had 22 passes, one failure, zero skips and 251 deselected. Reproduce with the [release commands](RELEASE.md#reproduce-the-checks) and select `tests/integration/test_mes_runs_oracle.py::test_recovery[rollback]` for the blocker.
 - A temporary sdist, wheel and three offline ZIPs built. The extracted QA suite passed 251 tests on each installed wheel environment on macOS. Both exposed py.typed and passed uv pip check. A Python 3.13 offline resolver cache miss was resolved using the locked dependency environment. Existing ZIP checksums passed and distribution files were preserved. No native Windows, Thick mode, hosted CI or factory tests ran.
+
+## DEV-016
+
+- [Simulated station acceptance](MES_STATION.md) passed on Oracle 23.26.3.0.0 Thin with driver 26.2.0. The new application example uses a separate station rule table. No library API, runtime dependency or version changed. Factory rules, Windows station evidence and MES, station and QA sign-off are pending.
+- Eleven offline cases and three new Oracle scenarios passed. A standalone connection verified scan identity, run history, timestamps, verdict and voltage. Busy leases returned to zero before measurement. A prior PASS stopped granting advancement after retest. Lost start and result responses were simulated after commit. Read-only reconciliation recovered one receipt without replay. See the [captured simulation output](mes-station.png).
+- On Python 3.12.16 and 3.13.18, uv lock and sync checks, dependency checks, Ruff and strict mypy (41 files) passed. Initial mypy findings concerned the history list annotation and state narrowing in the new tests. Both were corrected. Each interpreter passed 262 offline tests with 26 integration cases deselected and 96.61% branch-aware library coverage. Default 3.13 pytest passed 262 with 26 opt-in skips.
+- Each full integration run passed 25 cases with one existing failure, 262 deselected and zero skips. The [DEV-015 rollback failure](#dev-015) remains visible and blocks DEV-018. Retry policy was unchanged. TASK-00 and Colima were restored to their initial stopped state.
+- Temporary wheel, sdist and Windows QA builds passed. The sdist contains the walkthrough, screenshot and simulator. Both installed wheels exposed py.typed and passed uv pip check and 262 extracted offline QA tests on macOS. Existing release archives were preserved. No physical station, Thick mode or hosted CI verification was performed.

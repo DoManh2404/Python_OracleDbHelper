@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
 
-from oracle_db_helper import IntegrityError, OracleDbHelper
+from oracle_db_helper import IntegrityError, OracleDbHelper, Transaction
 
 # Provision once in an approved application schema, outside business transactions.
 SCHEMA = (
@@ -127,6 +127,12 @@ class MesRuns:
             raise Conflict("Start request content differs")
         return str(row[0])
 
+    def _record_start(self, tx: Transaction, request: Start, run_id: str) -> None:
+        """Allow a station to record its measurement rule in the same transaction."""
+
+    def _check_result(self, tx: Transaction, request: Result) -> None:
+        """Allow a station to validate the open run before inserting its receipt."""
+
     def start(self, request: Start) -> str:
         """Open one run or return a matching committed start after a duplicate race."""
         return self.start_with_status(request)[0]
@@ -170,6 +176,7 @@ class MesRuns:
                         values,
                     )
                 _one(change.rowcount)
+                self._record_start(tx, request, run_id)
         except IntegrityError as exc:
             if exc.code != "ORA-00001":
                 raise
@@ -207,6 +214,7 @@ class MesRuns:
             return existing, False
         try:
             with self.db.transaction(self.alias) as tx:
+                self._check_result(tx, request)
                 _one(
                     tx.execute(
                         """insert into mes_results (run_id,result_request_id,verdict)

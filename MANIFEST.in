@@ -1,5 +1,6 @@
 include CHANGELOG.md
 recursive-include docs *.md
+include docs/mes-station.png
 exclude docs/*OracleDbHelper_MES_Plan.md
 recursive-include examples *.py
 recursive-include tests *.py

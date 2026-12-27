@@ -13,6 +13,7 @@ Start with the [installation and usage examples](../README.md). The library owns
 | Write a batch or recover from a failed commit | [Transactions](API_CONTRACT.md#transactions-and-writes) and [failure handling](API_CONTRACT.md#failures-and-retry) |
 | Call a stored routine | [PL/SQL](API_CONTRACT.md#procedures-and-functions) and [Oracle results](API_CONTRACT.md#oracle-results) |
 | Prevent duplicate station results | [MES reconciliation](MES_RECONCILIATION.md) |
+| Simulate a station scan and verify confirmation | [Station walkthrough](MES_STATION.md) |
 | Budget pools, monitor MES or investigate a failed rollback | [MES operations](MES_OPERATIONS.md) · [DEV-015 blocker](PROGRESS.md#dev-015) |
 | Review ownership, retry or session state | [Architecture](ARCHITECTURE.md) · [Security review](SECURITY_REVIEW.md) · [Decisions](DECISIONS.md) |
 | Run checks and prepare a build | [Release guide](RELEASE.md) · [Windows packaging](../deploy/windows/README.md) |

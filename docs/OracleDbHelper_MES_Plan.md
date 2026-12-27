@@ -4,7 +4,7 @@
 
 **Goal.** Trace each valid test run from the station's serial number (SN) check through confirmation by the manufacturing execution system (MES). Store all required measurements and transition the product exactly once when finalizing a run. If the response is lost, the station must distinguish a confirmed save, a confirmed absence and an unresolved outcome.
 
-**Next steps.** DEV-013 and DEV-014 have [local reference results](MES_OPERATIONS.md). Resolve the [DEV-015 rollback failure](PROGRESS.md#dev-015) before DEV-018. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. Build the minimal DEV-016 flow early so QA can start failure testing.
+**Next steps.** DEV-013 and DEV-014 have [local reference results](MES_OPERATIONS.md). Resolve the [DEV-015 rollback failure](PROGRESS.md#dev-015) before DEV-018. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. The [DEV-016 simulation](MES_STATION.md) passed locally. Physical station sign-off is pending.
 
 ## 1. Scope and delivery sequence
 
@@ -21,7 +21,7 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 | 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Reference application verified on Oracle |
 | 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | [Local Thin experiment complete](PROGRESS.md#dev-012) |
 | 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Local counts verified, factory limits pending |
-| 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Start after the DEV-011 contract, finish in phase 4 |
+| 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Simulation verified, station acceptance pending |
 | 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Local metrics tested, factory routing pending |
 | 3 | [DEV-017](#dev-017) | Offline storage and synchronization | High if applicable | Station software | Factory policy and DEV-011 contract |
 | 3 | [DEV-015](#dev-015) | Failure and recovery | High | QA and DBA | Blocked by failed rollback on a live session |
@@ -261,12 +261,14 @@ For example, three processes each with two aliases targeting one database and ma
 2. **Result submission.** Send details, units, verdict and request key. Recheck required fields, rule version, permissions and run state in a separate finalization transaction. Display the measurement verdict (PASS/FAIL) separately from MES confirmation (saved, rejected or pending reconciliation).
 3. **Phase 4 acceptance.** Use the intended station configuration after TASK-33 for Windows deployments. Review DEV-012, DEV-015, DEV-018 and DEV-017 where applicable. Exercise normal, rejected, retest and lost-response cases with agreed inputs.
 
-**Acceptance criteria**
+**Acceptance criteria for the [local simulation](MES_STATION.md)**
 
-- [ ] Complete at least one valid PASS and FAIL. The flow holds no Oracle transaction or connection during measurement.
-- [ ] Reject wrong routes, insufficient permissions, expired runs, missing measurements and results for the wrong run at the appropriate step. Prevent unauthorized SN transitions.
-- [ ] Trace SN, station, operation, timestamps, identifiers, measurements and state history for every accepted run. Station, API and independent database views agree. Retests retain prior history.
-- [ ] On lost confirmation, never display a false save or allow unauthorized progression. Reconciliation yields one finalization. QA records simulated and physical station results separately.
+- [x] Complete at least one valid PASS and FAIL. The flow holds no Oracle transaction or connection during measurement.
+- [x] Reject wrong routes, insufficient permissions, expired runs, missing measurements and results for the wrong run at the appropriate step. Prevent unauthorized SN transitions.
+- [x] Trace SN, station, operation, timestamps, identifiers, measurements and state history for every accepted run. Station, API and independent database views agree. Retests retain prior history.
+- [x] On lost confirmation, never display a false save or allow unauthorized progression. Reconciliation yields one finalization. QA records simulated and physical station results separately.
+
+- [ ] Phase 4 requires physical station evidence and sign-off by MES, station and QA owners.
 
 **Deliverables.** Sequence diagram, sanitized test inputs, SN and run outcome matrix, screenshots, verification queries and sign-off by MES, station and QA owners.
 

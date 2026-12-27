@@ -8,6 +8,7 @@
 - [x] DEV-012 — [Pooled session isolation](PROGRESS.md#dev-012) tested on local Oracle Thin.
 - [x] DEV-013 — [Local connection budget](PROGRESS.md#dev-013) and saturation test.
 - [x] DEV-014 — [Reference monitoring](PROGRESS.md#dev-014) and alert simulation.
+- [x] DEV-016 phase 2 — [Simulation and independent Oracle verification](MES_STATION.md).
 
 ## Open work
 
@@ -16,7 +17,7 @@
 - [ ] Confirm factory-specific authorization, retention and retest rules before deployment.
 - [ ] Obtain DBA and operations approval of DEV-013 capacity and DEV-014 alert thresholds for the factory.
 - [ ] DEV-017 — Apply the approved offline policy. Include queue recovery only where permitted.
-- [ ] DEV-018 (blocked by DEV-015) and DEV-016 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.
+- [ ] DEV-018 (blocked by DEV-015) and DEV-016 phase 4 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.
 - [ ] Factory acceptance — verify the actual client mode, grants, workload, recovery and station procedures before release approval.
 
 ## Development infrastructure

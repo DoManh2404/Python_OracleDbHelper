@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DEV-016 adds a simulated voltage station with authorization, expiry, retest history and read-only recovery of lost confirmations.
+
 - DEV-013 and DEV-014 add application examples for sizing pools and monitoring MES requests.
 - DEV-015 attempts rollback of pending work on healthy sessions before disposal after commit uncertainty. A [failed rollback](docs/PROGRESS.md#dev-015) remains an integrity blocker.
 
