@@ -1,10 +1,11 @@
 """Lifecycle of one native pool, shared only within its creating process."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from random import uniform
 from threading import Condition
 from time import monotonic
+from typing import cast
 
 import oracledb
 
@@ -23,6 +24,18 @@ from .errors import (
 from .types import PoolStats
 
 
+def _thin_disconnect(conn: oracledb.Connection) -> Callable[[], None] | None:
+    """Check the Thin emergency disconnect capability before allowing application SQL."""
+    if conn.thin is not True:
+        return None
+    # python-oracledb 26.2 has no public synchronous abort. Its Thin implementation
+    # can sever the transport without the logoff that pool.drop() would schedule.
+    terminate = getattr(getattr(conn, "_impl", None), "terminate", None)
+    if not callable(terminate):
+        raise ConnectionConfigurationError("Thin driver lacks safe connection disposal")
+    return cast(Callable[[], None], terminate)
+
+
 class NativePool:
     """Own a single database pool for the helper's internal session scopes."""
 
@@ -35,6 +48,7 @@ class NativePool:
         self._opening = False
         self._closing = False
         self._leases = 0
+        self._quarantined: list[oracledb.Connection] = []
         self._disposing = False
 
     def open(self) -> None:
@@ -140,6 +154,23 @@ class NativePool:
                     raise connection_error(exc, "Oracle acquire retry budget exhausted") from exc
         raise AssertionError("Unreachable acquire state")
 
+    def _disconnect_or_quarantine(
+        self, conn: oracledb.Connection, disconnect: Callable[[], None], failure: Exception
+    ) -> bool:
+        """Allow drop only after the failed transaction's transport is unusable."""
+        try:
+            disconnect()
+            if conn.is_healthy():
+                raise ConnectionError("Thin connection remained live")
+        except Exception as abort_error:
+            with self._condition:
+                self._closing = True
+                self._quarantined.append(conn)
+                self._condition.notify_all()
+            failure.add_note(f"Pool quarantined ({type(abort_error).__name__})")
+            return False
+        return True
+
     @contextmanager
     def acquire(self) -> Iterator[oracledb.Connection]:
         """Borrow for one internal scope; register before the blocking driver call."""
@@ -152,17 +183,23 @@ class NativePool:
         try:
             conn = self._acquire_native(pool)
 
+            disconnect: Callable[[], None] | None = None
+
             def finish(ready: bool) -> None:
+                # Never schedule a graceful Thin logoff with unresolved DML.
+                pending_possible = True
                 try:
                     if conn.is_healthy():
-                        # A Thin pool drop can log off a live session with pending DML.
-                        # Resolve pending work even when this handle cannot be reused.
                         if conn.transaction_in_progress:
                             conn.rollback()
+                        pending_possible = False
                         if ready:
                             pool.release(conn)
                             return
                 except Exception as exc:
+                    if pending_possible and disconnect is not None:
+                        if not self._disconnect_or_quarantine(conn, disconnect, exc):
+                            raise
                     try:
                         pool.drop(conn)
                     except Exception as drop_error:
@@ -171,6 +208,7 @@ class NativePool:
                 pool.drop(conn)
 
             with managed_connection(conn, self._config, finish) as borrowed:
+                disconnect = _thin_disconnect(conn)
                 with self._condition:
                     if self._closing:
                         raise LifecycleError("Pool shutdown began during acquire")
@@ -195,6 +233,13 @@ class NativePool:
                 return
             self._disposing = True
         try:
+            # Only the disposing thread can reach this point after all leases exit.
+            while self._quarantined:
+                conn = self._quarantined[-1]
+                if conn.is_healthy():
+                    raise ConnectionError("Quarantined Oracle session requires DBA intervention")
+                pool.drop(conn)
+                self._quarantined.pop()
             pool.close()
             with self._condition:
                 self._pool = None

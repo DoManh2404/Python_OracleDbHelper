@@ -72,7 +72,7 @@ stateDiagram-v2
 | Capacity reached, damaged bytes or changed fields | Station stops | No replacement file or silent discard. |
 | Mixed four-request sample | 1 unsent, 1 unresolved, 1 confirmed, 1 conflicting | 2 pending + 1 confirmed + 1 conflicting = 4. After retention only the confirmed row was removed. |
 
-The [SQLite tests](../tests/test_mes_outbox.py) terminate child processes on local boundaries. The [Oracle tests](../tests/integration/test_mes_station_oracle.py) interrupt Python calls around real commits and reopen SQLite. The [local timings](PROGRESS.md#dev-017) are a functional check within the DEV-013 pool budget. DEV-018 load validation remains blocked.
+The [SQLite tests](../tests/test_mes_outbox.py) terminate child processes on local boundaries. The [Oracle tests](../tests/integration/test_mes_station_oracle.py) interrupt Python calls around real commits and reopen SQLite. The [local timings](PROGRESS.md#dev-017) are a functional check within the DEV-013 pool budget. See [DEV-018](MES_LOAD.md) for a six-item drain under simulated load. Field validation is pending.
 
 ## Operator handoff
 
@@ -83,7 +83,7 @@ The [SQLite tests](../tests/test_mes_outbox.py) terminate child processes on loc
 5. After a restart with missing request details, have the MES owner compare the authorized production record with the [independent verification query](MES_STATION.md#independent-verification). Review the full retest chain. Never infer confirmation from the latest PASS alone. If the original data cannot be verified, require a documented disposition by the MES owner and QA.
 6. Check authorization and current product state again before release. A confirmed FAIL, revoked permission or superseded run stays on hold. A new successful ping does not resolve a prior request.
 
-For an uncertain commit, do not issue another write. For a confirmed commit followed by cleanup failure, retrieve the existing receipt and alert operations. The [DEV-015 rollback failure](PROGRESS.md#dev-015) remains open.
+For an uncertain commit, do not issue another write. For a confirmed commit followed by cleanup failure, retrieve the existing receipt and alert operations. See [DEV-015 rollback recovery](PROGRESS.md#dev-015) for disposal and reconciliation evidence.
 
 ## Direct online cycle without the outbox
 

@@ -11,9 +11,10 @@
 | DEV-012 | Local isolation experiment complete, factory checks pending | [State matrix and session IDs](#dev-012) |
 | DEV-013 | Local capacity verified, DBA allocation pending | [Session counts](#dev-013) |
 | DEV-014 | Local telemetry verified, factory routing pending | [Alert checks](#dev-014) |
-| DEV-015 | **Failed rollback blocks DEV-018** | [Fault matrix](#dev-015) |
+| DEV-015 | Failed rollback fixed locally on Thin 26.2.0 | [Fault matrix](#dev-015) |
 | DEV-016 | Simulation passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
 | DEV-017 | Policy B verified locally, field load test pending | [Station handoff](#dev-017) |
+| DEV-018 | TASK-00 exploration complete, field approval pending | [Load and recovery](#dev-018) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
 | TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
@@ -133,9 +134,17 @@ Real saturation and simulated driver ping loss opened separate alerts after two 
 
 ## DEV-015
 
-**Open integrity failure. DEV-018 is blocked.** In the rollback case the injected driver exception prevented rollback from reaching Oracle while the session remained healthy. A standalone observer found PASS, one receipt and one detail after disposal, although the application cancelled before commit. The original cancellation and cleanup note survived. A separate raw Thin driver experiment with pending DML saw zero rows before drop and one a second later. An immediate read can miss this change. This is evidence for this local configuration only.
+**Resolved locally on Oracle 23.26.3.0.0 Thin, python-oracledb 26.2.0.** Before the fix, the unchanged rollback regression reproduced PASS with one receipt and detail after a cancelled transaction. The simulated failure intercepted rollback before it reached Oracle. An earlier standalone experiment observed pending DML become visible after a delayed pool drop.
 
-The original pre-commit loss simulation also exposed persistence after drop. Cleanup now attempts a single rollback when a healthy connection reports pending work before disposal. This corrected the pre-commit case and preserves CommitOutcomeUnknownError. The failed rollback case remains a failing test on both interpreters. No second rollback, DML or commit is attempted. The Python maintainer and DBA must resolve the disposal behavior and repeat independent observation before DEV-018. For actual incidents, stop writes and follow the [reconciliation procedure](MES_OPERATIONS.md). All test runs belonged to disposable schemas.
+The [pool](../src/oracle_db_helper/pool.py) now checks for a Thin disconnect hook before admitting SQL. If rollback fails, it disconnects the transport and checks that the handle is unusable before dropping it. The original cancellation or database error and cleanup note survive. There is one rollback call, no fallback SQL, no DML replay and no change in commit classification. If disconnect also fails, the pool stops admission and keeps the handle quarantined. See [operator recovery](MES_OPERATIONS.md#dev-015--recovery-procedure).
+
+**Driver limitation.** This workaround uses the private Thin implementation's terminate method outside its documented asynchronous use. The [26.2.0 connection source](https://github.com/oracle/python-oracledb/blob/v26.2.0/src/oracledb/impl/thin/connection.pyx) shows the transport disconnect and the [pool source](https://github.com/oracle/python-oracledb/blob/v26.2.0/src/oracledb/impl/thin/pool.pyx) shows the separate disposal path. A missing hook rejects the Thin lease before business SQL. Recheck driver changes and the actual station configuration. Thick mode retains native disposal and was tested only with mocks. DEV-018 load testing has not been authorized or run in this follow-up.
+
+### Follow-up validation
+
+- [MES cancellation](../tests/integration/test_mes_runs_oracle.py) stayed OPEN with zero receipts and zero details after the one-second delay. [Second-write failure](../tests/integration/test_mes_operations_oracle.py) preserved ORA-00001 and the chained driver error. A standalone observer successfully inserted the same unique key and rolled back its own probe. The neighboring transaction retained its session and committed successfully. A replacement used a new Oracle session. Independent reads found only the neighboring and replacement rows. Busy returned to zero. Both cases passed in three further disposable schemas on Python 3.13.
+- The [release checks](RELEASE.md#reproduce-the-checks) passed with locked Python 3.12.16 and 3.13.18. Each passed dependency checks, 285 offline tests (30 deselected), 96.73% branch-aware coverage, Ruff, strict mypy on 43 files and 30 Oracle tests (285 deselected, no skips). Default 3.13 pytest passed 285 and skipped 30 opt-in cases. An initial mypy error on the optional driver implementation was resolved by validating the callable. The sandbox initially blocked Docker inspection. The authorized run succeeded. Restored the TASK-00 container and Colima profile to stopped.
+- Temporary wheel, sdist and offline ZIP builds succeeded. Both installed wheel environments exposed py.typed, passed uv pip check and ran 285 extracted QA tests on macOS. Existing release artifacts were preserved. No physical Windows, hosted CI or Oracle Thick run was performed.
 
 ### Fault matrix
 
@@ -143,11 +152,11 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 
 | Fault | Calls | Expected → observed status, receipts, details | Elapsed ms |
 |---|---|---|---:|
-| before · commit never sent | 3 / 1 / 1 / 1 / 1 | OPEN 0 0 → OPEN 0 0, original key unconfirmed | 1093.9 |
-| after · commit sent and response withheld | 3 / 1 / 0 / 1 / 1 | PASS 1 1 → PASS 1 1, original key confirmed | 46.9 |
-| cleanup · release fails after commit | 3 / 1 / 0 / 2 / 1 | PASS 1 1 → PASS 1 1, PostCommitCleanupError | 46.9 |
-| rollback · cancellation and rollback failure | 3 / 0 / 1 / 1 / 1 | **OPEN 0 0 → PASS 1 1** | 1079.1 |
-| cancel · cancellation with working rollback | 3 / 0 / 1 / 2 / 0 | OPEN 0 0 → OPEN 0 0 | 41.9 |
+| before · commit never sent | 3 / 1 / 1 / 1 / 1 | OPEN 0 0 → OPEN 0 0, original key unconfirmed | 1104.6 |
+| after · commit sent and response withheld | 3 / 1 / 0 / 1 / 1 | PASS 1 1 → PASS 1 1, original key confirmed | 56.2 |
+| cleanup · release fails after commit | 3 / 1 / 0 / 2 / 1 | PASS 1 1 → PASS 1 1, PostCommitCleanupError | 48.6 |
+| rollback · cancellation and rollback failure | 3 / 0 / 1 / 1 / 1 | OPEN 0 0 → OPEN 0 0, original key unconfirmed | 1097.9 |
+| cancel · cancellation with working rollback | 3 / 0 / 1 / 2 / 0 | OPEN 0 0 → OPEN 0 0 | 50.8 |
 
 | Additional case | Observation |
 |---|---|
@@ -158,7 +167,7 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 | Lost API response | Ignored confirmation after one three-write finalization. Lookup and duplicate submission returned the original receipt. Independent observation PASS 1 1. |
 | Shutdown | One outstanding lease, immediate ShutdownTimeoutError at zero seconds. Retry after release drained to zero. A new helper passed readiness and finalized a new run. |
 
-### DEV-013 to DEV-015 validation
+### Initial DEV-013 to DEV-015 validation before the fix
 
 - Python 3.12.16 and 3.13.18 each passed locked uv sync and dependency checks, 251 offline tests (23 deselected), 96.61% branch-aware coverage, Ruff and strict mypy on 38 files including the three MES modules. A separate broad mypy run over all examples reported two errors in the optional FastAPI example because FastAPI was absent. No new dependency was added. The default 3.13 pytest run passed 251 and skipped 23 opt-in cases. Restored the initially stopped TASK-00 container and Colima profile.
 - Each separate Oracle 23.26.3.0.0 Thin integration run with python-oracledb 26.2.0 had 22 passes, one failure, zero skips and 251 deselected. Reproduce with the [release commands](RELEASE.md#reproduce-the-checks) and select `tests/integration/test_mes_runs_oracle.py::test_recovery[rollback]` for the blocker.
@@ -169,13 +178,13 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 - [Simulated station acceptance](MES_STATION.md) passed on Oracle 23.26.3.0.0 Thin with driver 26.2.0. The new application example uses a separate station rule table. No library API, runtime dependency or version changed. Factory rules, Windows station evidence and MES, station and QA sign-off are pending.
 - Eleven offline cases and three new Oracle scenarios passed. A standalone connection verified scan identity, run history, timestamps, verdict and voltage. Busy leases returned to zero before measurement. A prior PASS stopped granting advancement after retest. Lost start and result responses were simulated after commit. Read-only reconciliation recovered one receipt without replay. See the [captured simulation output](mes-station.png).
 - On Python 3.12.16 and 3.13.18, uv lock and sync checks, dependency checks, Ruff and strict mypy (41 files) passed. Initial mypy findings concerned the history list annotation and state narrowing in the new tests. Both were corrected. Each interpreter passed 262 offline tests with 26 integration cases deselected and 96.61% branch-aware library coverage. Default 3.13 pytest passed 262 with 26 opt-in skips.
-- Each full integration run passed 25 cases with one existing failure, 262 deselected and zero skips. The [DEV-015 rollback failure](#dev-015) remains visible and blocks DEV-018. Retry policy was unchanged. TASK-00 and Colima were restored to their initial stopped state.
+- Each full integration run passed 25 cases with one existing failure, 262 deselected and zero skips. The [DEV-015 rollback failure](#dev-015) was still open at the DEV-016 review. Retry policy was unchanged. TASK-00 and Colima were restored to their initial stopped state.
 - Temporary wheel, sdist and Windows QA builds passed. The sdist contains the walkthrough, screenshot and simulator. Both installed wheels exposed py.typed and passed uv pip check and 262 extracted offline QA tests on macOS. Existing release archives were preserved. No physical station, Thick mode or hosted CI verification was performed.
 
 ## DEV-017
 
 - [Station recovery](MES_OUTAGE.md) now handles refused and reset connections during start, submission, lookup and gate verification. The test injected a response loss after Oracle commit, refused two reads and recovered the exact receipt without another write. A separate observer verified one receipt and one detail. A subsequent loss during authorization held the product.
-- Python 3.12.16 and 3.13.18 passed locked uv sync, dependency checks, 264 offline tests (26 deselected), branch-aware coverage of 96.61%, Ruff and strict mypy (41 files). Default 3.13 pytest passed 264 with 26 opt-in skips. On each interpreter Oracle Thin passed 25 tests with one existing [DEV-015 failure](#dev-015) and 264 deselected. DEV-018 remains blocked.
+- Python 3.12.16 and 3.13.18 passed locked uv sync, dependency checks, 264 offline tests (26 deselected), branch-aware coverage of 96.61%, Ruff and strict mypy (41 files). Default 3.13 pytest passed 264 with 26 opt-in skips. On each interpreter Oracle Thin passed 25 tests with one existing [DEV-015 failure](#dev-015) and 264 deselected. DEV-018 was blocked at that review.
 - Temporary wheel, sdist and QA builds succeeded. Both installed wheels exposed py.typed and passed dependency checks and 264 extracted QA tests on macOS. No Windows station or physical network interruption was tested.
 - Restored the stopped TASK-00 container and Colima profile. These initial tests covered the in-memory cycle before policy B was selected.
 
@@ -183,6 +192,26 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 
 - The project owner approved local retention for results of existing acknowledged runs only. The [SQLite outbox and handoff](MES_OUTAGE.md) block offline starts and release. No library API, driver, dependency or version change. The application records each payload before dispatch, then stores the unresolved marker before any possible write. Recovery reads by the original key and never replays uncertain DML.
 - Sixteen dedicated offline cases passed, including abrupt child process termination, storage limits, simulated disk full, corruption, scope mismatch, repeated outages, operator lookup, throttling and retention. Four distinct requests reconciled to two pending, one confirmed and one conflicting. Fixed an initial Ruff line length finding and a mypy type error on the station permission check.
-- All six station Oracle tests passed on both interpreters. Three new tests exercised restart after local storage, interruption without a receipt and interruption after a real Oracle commit. The observer found OPEN with zero receipts or PASS with one receipt and detail as expected. Three queued results cleared in 2.121 s on Python 3.12.16 and 2.113 s on 3.13.18 with one additional active reader, at most two connections and zero busy at rest. This timed functional sample includes two scheduled 1.02 s pauses. Factory backlog thresholds and load testing remain pending under the DEV-015 block on DEV-018.
+- All six station Oracle tests passed on both interpreters. Three new tests exercised restart after local storage, interruption without a receipt and interruption after a real Oracle commit. The observer found OPEN with zero receipts or PASS with one receipt and detail as expected. Three queued results cleared in 2.121 s on Python 3.12.16 and 2.113 s on 3.13.18 with one additional active reader, at most two connections and zero busy at rest. This timed functional sample includes two scheduled 1.02 s pauses. Factory backlog thresholds and load testing were pending at the DEV-017 review.
 - Each locked interpreter passed dependency checks, 280 offline tests (29 deselected), 96.61% branch-aware coverage, Ruff and strict mypy on 43 files. Default 3.13 pytest passed 280 and skipped 29 opt-in tests. Both full Oracle Thin runs on TASK-00 passed 28 with one existing failure in test_recovery[rollback], 280 deselected and zero skips. Restored the initially stopped container and Colima profile.
 - Temporary wheel, sdist and three ZIPs built. Both installed wheels exposed py.typed and passed uv pip check and 280 extracted QA tests on macOS. Distribution archives were preserved. Physical station permissions, power loss, Windows and Thick mode remain unverified.
+
+## DEV-018
+
+**2026-12-27 · Local exploration complete.** See the [protocol, time series,
+reconciliation and rollback procedure](MES_LOAD.md) and [manual runner](../tests/integration/mes_load.py).
+Python 3.13.18 on TASK-00 Oracle 23.26.3.0.0 Thin 26.2.0 passed both explicit
+pytest runs (83.77 s and 82.88 s). Each pool verified 606/606 runs including
+64 expected FAIL verdicts and six queued results. No technical errors in 1800
+timed requests per variant. Both sustained four stations for 60 seconds and
+completed the eight-station burst. Busy returned to zero after every phase.
+Keep pool 2 as the local reference. Pool 3 improved steady latency at the cost
+of one more session. Field limits, long-duration tests and DEV-016 phase 4
+remain open. No library default changed.
+
+Locked uv sync and dependency checks passed on 3.12.16 and 3.13.18. Each
+passed 285 offline tests (30 deselected), branch-aware coverage 96.73%,
+Ruff, strict mypy (44 files) and 30 Oracle tests (285 deselected, zero skips).
+Default 3.13 pytest passed 285 with 30 opt-in skips. An initial Ruff B905
+finding was fixed by enforcing equal sample widths. Load ran separately
+from regression testing. No Windows station or Thick mode was exercised.

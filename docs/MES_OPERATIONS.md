@@ -67,4 +67,6 @@ Use a known authorized route and operation, scan a synthetic product, start once
 4. For confirmed commit with cleanup failure or a lost API response, retrieve the receipt. A conflict requires MES owner review. Never turn a missing confirmation into a new submission automatically.
 5. For a drain timeout, close outstanding scopes, retry close on the same owner, then create a new helper. Verify readiness, a fresh run and zero busy leases.
 
+If a rollback failure also disables the pool, stop the affected alias. Keep the owner alive, drain other leases and ask the DBA to identify and disconnect the affected session under the site procedure. Do not force-close a pool with borrowed handles. Retry close only after disconnect. If the driver still reports a healthy handle, keep the alias offline and escalate. Reconcile persisted state independently before authorizing new writes. Start a new owner after cleanup.
+
 See the [fault matrix and timings](PROGRESS.md#dev-015). The test schema is disposable. The station team must repeat permitted faults on the target deployment before release.

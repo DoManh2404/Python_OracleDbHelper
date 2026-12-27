@@ -1,6 +1,6 @@
 # DEV-016 · Scan to MES confirmation
 
-The [station simulator](../examples/mes_station.py) exercises the [DEV-011 receipt model](MES_RECONCILIATION.md) through the [DEV-014 monitor](MES_OPERATIONS.md). The local exercise passed. Factory acceptance remains open. [DEV-015](PROGRESS.md#dev-015) still blocks DEV-018.
+The [station simulator](../examples/mes_station.py) exercises the [DEV-011 receipt model](MES_RECONCILIATION.md) through the [DEV-014 monitor](MES_OPERATIONS.md). The local exercise passed. Factory acceptance remains open. [DEV-015](PROGRESS.md#dev-015) passed locally on Thin. See [DEV-018](MES_LOAD.md) for simulated station load.
 
 ## Reference configuration
 

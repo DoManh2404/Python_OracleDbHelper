@@ -52,7 +52,7 @@ Entering helper.session(alias) initializes only that pool and borrows one connec
 
 The internal standalone_connection scope owns and closes its physical connection. NativePool owns a single native driver pool. Its acquire scope borrows a connection on behalf of the execution layer. That layer must use the handle synchronously on its owning thread, inside the scope. Applications borrow sessions using OracleDbHelper.session().
 
-Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health and rolls back pending work on a healthy handle before release or disposal. A discarded handle does not prove rollback. If cleanup also fails, stop writes and reconcile independently. See the [DEV-015 limitation](PROGRESS.md#dev-015). A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
+Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health and rolls back pending work on a healthy handle before release or disposal. A discarded handle does not prove rollback. If cleanup also fails, stop writes and reconcile independently. See [failed rollback disposal](#failed-rollback-disposal). A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
 
 ### Shutdown
 
@@ -106,6 +106,10 @@ with helper.transaction("mes") as tx:
 - tx.execute(sql, binds=None) runs INSERT, UPDATE, DELETE or MERGE. It returns DmlResult with the affected row count, including zero.
 - tx.execute_many(sql, rows, batch_size=1000, *, allow_partial=False) consumes an iterable of named mappings with matching keys. Empty input returns DmlResult(0). All chunks use the transaction connection.
 - By default, reported row failures raise BatchError and the scope rolls back pending work across chunks. BatchError.errors contains zero-based input indexes and Oracle error codes from the failing chunk. With allow_partial=True, reported row-level failures are collected, and successful writes remain pending until the application exits the transaction successfully. DmlResult.errors contains those rejected indexes and codes. Iterator, binding, cursor and statement-level failures still abort the whole operation. A fatal batch error may have no row index.
+
+### Failed rollback disposal
+
+Thin leases require an emergency disconnect capability before application SQL. Missing support raises ConnectionConfigurationError. On a failed rollback the helper disconnects the transport before dropping the handle. No SQL fallback, second rollback or replay occurs. If disconnect fails or the handle still reports healthy, that pool stops admission and retains the handle. Close raises ConnectionError while the quarantined handle remains healthy. Follow the [operator procedure](MES_OPERATIONS.md#dev-015--recovery-procedure). Thick uses native disposal. See [tested versions and limits](PROGRESS.md#dev-015).
 
 ### Transaction completion
 
