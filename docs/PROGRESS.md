@@ -9,7 +9,7 @@
 | DEV-008 to DEV-010 | Complete on Python 3.12 and 3.13 | [228 offline tests and 8 Oracle Thin tests per interpreter](#acceptance-review) |
 | DEV-011 | Reference application verified locally | [Concurrency and reconciliation](#dev-011) |
 | DEV-012 | Local isolation experiment complete, factory checks pending | [State matrix and session IDs](#dev-012) |
-| DEV-013 | Local capacity verified, DBA allocation pending | [Session counts](#dev-013) |
+| DEV-013 | Two-process overlap verified locally, DBA allocation pending | [Session counts](#dev-013) |
 | DEV-014 | Local telemetry verified, factory routing pending | [Alert checks](#dev-014) |
 | DEV-015 | Failed rollback fixed locally on Thin 26.2.0 | [Fault matrix](#dev-015) |
 | DEV-016 | Phase 4 macOS rehearsal passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
@@ -146,7 +146,36 @@ The [release checks](RELEASE.md#reproduce-the-checks) passed on both locked envi
 
 The [worksheet and rollback plan](MES_OPERATIONS.md) cover two aliases on TASK-00 and an offline multi-destination example. The latter flags a one-slot overlap excess. No factory inventory or approved allocation was available.
 
-The [capacity test](../tests/integration/test_mes_operations_oracle.py) observed 0 disposable-user sessions before opening, 2 initial, 3 full, 6 during overlap, 3 after draining the second helper and 0 after closing both. A fresh helper opened only line (1 session). SQL*Plus read V$SESSION independently. The fourth borrow on the original helper timed out after 206.6 ms in a Python 3.13 sample with a 200 ms wait. After release both readiness and a new run succeeded. Overlap used two independent helpers in a single process.
+### Two-process overlap on macOS · 2026-12-27
+
+The [capacity test](../tests/integration/test_mes_operations_oracle.py) now spawns
+a second interpreter. Each process opens independent pools for line (1–2)
+and report (1–1). Both report identical per-alias counts. SQL*Plus counts
+sessions for the disposable owner independently on TASK-00 Oracle 23.26.3.0.0
+Thin with driver 26.2.0.
+
+| Stage | Observed sessions | Result |
+|---|---:|---|
+| Before open / first process warm | 0 / 2 | Matches the normal initial allocation |
+| Both warm / both fully leased | 4 / 6 | Zero spare slots in the local application allowance |
+| Extra line borrow | 6 | PoolTimeoutError after 206.0 ms on 3.12.16 and 205.8 ms on 3.13.18 for a 200 ms wait |
+| Return one parent lease | 6 | Two healthy probes clear the alert. A new lease executes SELECT 1 FROM DUAL while the child holds three |
+| Child drained / parent closed | 3 / 0 | No busy leases after return and no remaining owner sessions after close |
+| Fresh line-only startup | 1 | Report stays unopened. A new MES start and finalization succeed |
+
+The six-slot limit is the local worksheet allocation. This test does not
+determine Oracle's server ceiling or authorize factory limits. No production
+settings or library code changed. The offline worksheet still flags a one-slot
+shortfall in its separate example.
+
+Both Python versions passed locked uv sync and dependency checks, 285 offline
+tests (31 deselected), 96.73% branch-aware coverage, Ruff, strict mypy (44
+files) and 31 Oracle tests (285 deselected, zero skips). Default Python 3.13
+pytest passed 285 with 31 opt-in skips. See [commands](RELEASE.md#reproduce-the-checks).
+
+### Earlier single-process simulation
+
+The earlier capacity test observed 0 disposable-user sessions before opening, 2 initial, 3 full, 6 during overlap, 3 after draining the second helper and 0 after closing both. A fresh helper opened only line (1 session). SQL*Plus read V$SESSION independently. The fourth borrow on the original helper timed out after 206.6 ms in a Python 3.13 sample with a 200 ms wait. After release both readiness and a new run succeeded. Overlap used two independent helpers in a single process.
 
 ## DEV-014
 

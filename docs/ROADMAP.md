@@ -6,7 +6,7 @@
 
 - [x] DEV-011 — [Duplicate prevention and reconciliation](MES_RECONCILIATION.md) verified on local Oracle.
 - [x] DEV-012 — [Pooled session isolation](PROGRESS.md#dev-012) tested on local Oracle Thin.
-- [x] DEV-013 — [Local connection budget](PROGRESS.md#dev-013) and saturation test.
+- [x] DEV-013 — [Local connection budget](PROGRESS.md#dev-013), two-process saturation and recovery.
 - [x] DEV-014 — [Reference monitoring](PROGRESS.md#dev-014) and alert simulation.
 - [x] DEV-015 — [Failed rollback disposal](PROGRESS.md#dev-015) verified locally on Thin 26.2.0.
 - [x] DEV-016 phase 2 — [Simulation and independent Oracle verification](MES_STATION.md).

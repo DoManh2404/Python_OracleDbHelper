@@ -200,7 +200,8 @@ For example, three processes each with two aliases targeting one database and ma
 
 - [ ] Calculate normal, peak and overlapping deployment totals. Preserve DBA-approved reserves and flag configurations exceeding limits before testing.
 - [x] Open the planned pools. Compare `pool_stats()` per process and alias with DBA session counts. Explain differences, including unopened pools and connections outside the helper.
-- [ ] Occupy every slot on the test database. The next request raises `PoolTimeoutError` within the agreed limit. Borrowing recovers after release without exceeding the budget.
+- [x] [TASK-00 overlap](PROGRESS.md#dev-013) reached all six allocated slots in two processes. A new borrow timed out and recovered after one return while both processes remained active.
+- [ ] Occupy every slot in the approved factory test allocation. The next request raises `PoolTimeoutError` within the agreed limit. Borrowing recovers after release without exceeding the budget.
 
 **Deliverables.** Per-database worksheet, candidate and rollback configurations, approver and recalculation triggers for additional workers or aliases.
 

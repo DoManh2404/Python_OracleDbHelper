@@ -24,7 +24,7 @@ Local allocation uses 10 minus 2 other and 2 reserved. The offline examples use 
 
 **Rollback.** Drain the additional helper, close it and restore a single helper with line 1–2 only if report traffic is disabled. Keep the same timeout settings. Otherwise restore the last approved topology and recheck capacity before admitting work.
 
-The [local test](../tests/integration/test_mes_operations_oracle.py) compares native counters with V$SESSION filtered to the disposable user. Two helpers in one process simulate overlap. No catalog access goes to the application. Unopened aliases contribute zero until first use. Observer connections would add sessions, so keep them outside the measurement window. Check each actual process at deployment.
+The [local test](../tests/integration/test_mes_operations_oracle.py) compares native counters with V$SESSION filtered to the disposable user. A spawned Python process creates its own helper and pools. Both processes hold one lease per alias before each acquires a second line lease. At full overlap, the parent tests timeout and recovery while the child holds all three leases. See [measured counts and waits](PROGRESS.md#dev-013). No catalog access goes to the application. Unopened aliases contribute zero until first use. Observer connections would add sessions, so keep them outside the measurement window. Check each actual process at deployment.
 
 ## DEV-014 · Sample dashboard
 
