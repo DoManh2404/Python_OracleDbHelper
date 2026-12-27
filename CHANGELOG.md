@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DEV-017 adds a station-side SQLite outbox for existing run results and read-only reconciliation after interrupted dispatch.
+
 - DEV-016 adds a simulated voltage station with authorization, expiry, retest history and read-only recovery of lost confirmations.
 
 - DEV-013 and DEV-014 add application examples for sizing pools and monitoring MES requests.

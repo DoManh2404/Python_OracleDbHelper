@@ -23,7 +23,7 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 | 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Local counts verified, factory limits pending |
 | 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Simulation verified, station acceptance pending |
 | 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Local metrics tested, factory routing pending |
-| 3 | [DEV-017](#dev-017) | Offline storage and synchronization | High if applicable | Station software | Factory policy and DEV-011 contract |
+| 3 | [DEV-017](#dev-017) | Offline storage and synchronization | High if applicable | Station software | Policy B verified locally, load acceptance pending |
 | 3 | [DEV-015](#dev-015) | Failure and recovery | High | QA and DBA | Blocked by failed rollback on a live session |
 | 4 | [DEV-018](#dev-018) | Load and endurance | High | Performance QA | Blocked by DEV-015 |
 
@@ -274,7 +274,7 @@ For example, three processes each with two aliases targeting one database and ma
 
 ### DEV-017
 
-**Store and synchronize results during outages.** Station software owners need separate factory decisions on retaining results for existing runs, starting new runs offline and allowing products to proceed. Decide before implementing a queue.
+**Store and synchronize results during outages.** The project owner selected [policy B](MES_OUTAGE.md). Retain results only for acknowledged runs. Block offline starts and product release.
 
 **Scope and sequence**
 
@@ -284,9 +284,9 @@ For example, three processes each with two aliases targeting one database and ma
 
 **Acceptance criteria**
 
-- [ ] If offline operation is forbidden, document the exclusion and test the safe stop. No false save or automatic replacement run.
-- [ ] If permitted, disconnect and restart after local persistence, during submission and after MES commit before local confirmation. No durable results are lost or finalized twice.
-- [ ] Test full storage, corruption, conflicting keys and repeated outages. Alert operators and retain unresolved items. Confirmed, pending and conflicting counts reconcile to unique stored requests.
+- [x] Block offline starts and release. No false save or automatic replacement run.
+- [x] In the local simulation, disconnect and restart after local persistence, during submission and after MES commit before local confirmation. No durable results are lost or finalized twice.
+- [x] Test full storage, corruption, conflicting keys and repeated outages. Alert operators and retain unresolved items. Confirmed, pending and conflicting counts reconcile to unique stored requests.
 - [ ] Measure backlog clearance under DEV-013 and DEV-018 limits. Active stations remain within approved thresholds during synchronization.
 
 **Deliverables.** Policy decision, local state diagram, manual recovery procedure, restoration report and count reconciliation.

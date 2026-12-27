@@ -42,7 +42,7 @@ uv run --locked pytest -q tests/test_mes_station.py
 ORACLE_HELPER_LOCAL_TEST=1 .venv/bin/python -m pytest -qs tests/integration/test_mes_station_oracle.py
 ```
 
-A cycle retains the original start and result requests in memory. After a lost start, call cycle.reconcile() before measuring. After a lost result, the same method reads the receipt without resubmitting. An empty or unavailable lookup leaves the cycle pending. Escalate unresolved requests under the [recovery procedure](MES_OPERATIONS.md#dev-015--recovery-procedure). Offline persistence requires a separate DEV-017 decision.
+A cycle retains the original start and result requests in memory. After a lost start, call cycle.reconcile() before measuring. After a lost result, the same method reads the receipt without resubmitting. An empty or unavailable lookup leaves the cycle pending. Escalate unresolved requests under the [recovery procedure](MES_OPERATIONS.md#dev-015--recovery-procedure). For approved local retention of results from acknowledged runs, use the [DEV-017 SQLite outbox](MES_OUTAGE.md) instead of direct submission.
 
 The display allows ADVANCE only for a confirmed PASS with current authorization and a matching current product. This is a point-in-time indication. A physical station must enforce authorization again at the actual transition. A rejected or expired run stays under MES owner control. No automatic replacement or cancellation occurs.
 

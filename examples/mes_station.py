@@ -124,6 +124,21 @@ class StationRuns(MesRuns):
         ):
             raise Conflict("Run is expired, mismatched or no longer open")
 
+    def current_pass(self, reading: Reading) -> bool:
+        """Require a matching receipt and the latest authorized PASS in Oracle."""
+        if reading.verdict != "PASS":
+            return False
+        try:
+            if self.lookup_result(reading) is None:
+                return False
+            with self.db.session(self.alias) as session:
+                return session.query_one(
+                    "select status from mes_products where run_id=:rid",
+                    {"rid": reading.run_id},
+                ) == ("PASS",)
+        except (OracleDbHelperError, PermissionError, Conflict, ConnectionError, TimeoutError):
+            return False
+
 
 class Cycle:
     """Simulate a single station scan. Keep the original requests for read-only recovery."""
@@ -135,14 +150,14 @@ class Cycle:
         self.scan = scan
         self.run_id: str | None = None
         self.reading: Reading | None = None
-        self.state: Literal["READY", "PENDING", "REJECTED", "SAVED"] = "PENDING"
+        self.state: Literal["READY", "PENDING", "REJECTED", "SAVED", "QUEUED"] = "PENDING"
         self._since = monotonic()
         try:
             self.run_id = api.start(scan)
             self.state = "READY"
         except (Conflict, PermissionError, ValueError):
             self.state = "REJECTED"
-        except (OracleDbHelperError, TimeoutError):
+        except (OracleDbHelperError, ConnectionError, TimeoutError):
             self.state = "PENDING"
 
     def submit(self, key: str, voltage_uv: int | None) -> None:
@@ -168,7 +183,7 @@ class Cycle:
                 self.state = "SAVED"
         except (Conflict, PermissionError, ValueError):
             self.state = "REJECTED"
-        except (OracleDbHelperError, TimeoutError):
+        except (OracleDbHelperError, ConnectionError, TimeoutError):
             self.state = "PENDING"
 
     def reconcile(self) -> None:
@@ -185,7 +200,7 @@ class Cycle:
                     self.state = "SAVED"
         except (Conflict, PermissionError, ValueError):
             self.state = "REJECTED"
-        except (OracleDbHelperError, TimeoutError):
+        except (OracleDbHelperError, ConnectionError, TimeoutError):
             self.state = "PENDING"
 
     def can_advance(self) -> bool:
@@ -193,16 +208,7 @@ class Cycle:
         if self.state != "SAVED" or self.reading is None or self.reading.verdict != "PASS":
             return False
         runs = self.api.runs
-        try:
-            if runs.lookup_result(self.reading) is None:
-                return False
-            with runs.db.session(runs.alias) as session:
-                return session.query_one(
-                    "select status from mes_products where run_id=:rid",
-                    {"rid": self.run_id},
-                ) == ("PASS",)
-        except (OracleDbHelperError, PermissionError, Conflict, TimeoutError):
-            return False
+        return isinstance(runs, StationRuns) and runs.current_pass(self.reading)
 
     def display(self) -> str:
         """Render the station verdict separately from the MES confirmation and gate."""

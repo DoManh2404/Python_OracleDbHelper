@@ -64,6 +64,7 @@ def main() -> None:
                 ROOT / "examples" / "mes_budget.py",
                 ROOT / "examples" / "mes_monitor.py",
                 ROOT / "examples" / "mes_station.py",
+                ROOT / "examples" / "mes_outbox.py",
                 HERE / "bundle.py",
                 *sorted((ROOT / "tests").glob("test_*.py")),
             ):

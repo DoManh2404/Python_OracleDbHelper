@@ -1,12 +1,15 @@
 """Station, API and independent database views of synthetic measurements."""
 
 from dataclasses import replace
+from pathlib import Path
+from time import monotonic, sleep
 from unittest.mock import patch
 
 import oracledb
 import pytest
 
 from examples.mes_monitor import Monitor
+from examples.mes_outbox import Outbox
 from examples.mes_runs import Conflict, Start
 from examples.mes_station import STATION_SCHEMA, UNIT, VERSION, Cycle, Reading, StationRuns
 from oracle_db_helper import OracleConfig, OracleDbHelper
@@ -177,7 +180,7 @@ def test_lost_responses(runs: StationRuns, local_config: OracleConfig) -> None:
 
     def lose_result(request: Reading) -> str:
         submit(request)
-        raise TimeoutError
+        raise ConnectionResetError
 
     with patch.object(api, "start", side_effect=lose_start) as opened:
         cycle = Cycle(api, scan)
@@ -191,10 +194,16 @@ def test_lost_responses(runs: StationRuns, local_config: OracleConfig) -> None:
         assert "MES  PENDING" in cycle.display() and not cycle.can_advance()
         observe(local_config, cycle, cycle.run_id, "PASS")
         with patch.object(runs.db, "transaction", side_effect=AssertionError("Write replay")):
+            with patch.object(api, "reconcile", side_effect=ConnectionRefusedError()):
+                for _ in range(2):
+                    cycle.reconcile()
+                    assert "MES  PENDING" in cycle.display() and not cycle.can_advance()
             cycle.reconcile()
         writes.assert_called_once()
     print("D16-D-found", cycle.display())
     assert cycle.state == "SAVED" and cycle.can_advance()
+    with patch.object(StationRuns, "lookup_result", side_effect=ConnectionResetError()):
+        assert "Station  HOLD" in cycle.display()
     enabled = False
     assert not cycle.can_advance()
     assert cycle.reading
@@ -204,3 +213,89 @@ def test_lost_responses(runs: StationRuns, local_config: OracleConfig) -> None:
     observe(local_config, cycle, cycle.run_id, "PASS")
     assert api.counts()["reconciled"] == 2 and api.counts()["finalize_new"] == 1
     assert runs.db.pool_stats().busy == 0
+
+
+def test_offline_recovery(runs: StationRuns, local_config: OracleConfig, tmp_path: Path) -> None:
+    """Replay only reads after an interrupted submission or missing confirmation."""
+    server = replace(runs, serials=frozenset({"D17-A", "D17-B", "D17-C"}))
+    api = Monitor(server)
+    path = tmp_path / "outbox.sqlite"
+    box = Outbox.provision(path, api)
+    cycles = []
+    for index, sn in enumerate(sorted(server.serials)):
+        cycle = box.scan(Start(f"offline-start-{index}", sn), online=True)
+        assert cycle.run_id and runs.db.pool_stats().busy == 0
+        box.record(cycle, f"offline-result-{index}", 3300000)
+        assert box.sync_one(online=False) is None
+        assert not box.can_advance(f"offline-result-{index}", cycle.run_id, online=False)
+        cycles.append(cycle)
+    assert box.counts().unsent == 3
+    restored = Outbox(path, Monitor(server))
+    began = monotonic()
+    # One ordinary application lease stays available while the other pool slot syncs.
+    with server.db.session() as active:
+        for n in range(3):
+            if n:
+                sleep(1.02)
+            assert restored.sync_one(online=True) == "CONFIRMED"
+            assert active.scalar("select 1 from dual") == 1
+            stats = server.db.pool_stats()
+            assert stats.busy == 1 and stats.opened <= stats.maximum == 2
+    print(f"DEV-017 cleared=3 elapsed_s={monotonic() - began:.3f}")
+    assert restored.counts().confirmed == 3 and restored.counts().pending == 0
+    for cycle in cycles:
+        assert cycle.run_id
+        observe(local_config, cycle, cycle.run_id, "PASS")
+    assert server.db.pool_stats().busy == 0
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_interrupted_dispatch(
+    runs: StationRuns, local_config: OracleConfig, tmp_path: Path, committed: bool
+) -> None:
+    server = replace(runs, serials=frozenset({"D17-LOST", "D17-UNSURE"}))
+    path = tmp_path / "outbox.sqlite"
+    api = Monitor(server)
+    box = Outbox.provision(path, api)
+    sn = "D17-LOST" if committed else "D17-UNSURE"
+    cycle = box.scan(Start("start-" + sn, sn), online=True)
+    key = "result-" + sn
+    assert cycle.run_id
+    box.record(cycle, key, 3300000)
+    send = api.finalize
+
+    def interrupt(reading: Reading) -> str:
+        if committed:
+            send(reading)
+        raise SystemExit
+
+    with (
+        patch.object(api, "finalize", side_effect=interrupt) as dispatch,
+        pytest.raises(SystemExit),
+    ):
+        box.sync_one(online=True)
+    dispatch.assert_called_once()
+    recovered = Outbox(path, Monitor(server))
+    assert recovered.status(key) == "UNRESOLVED"
+    assert not recovered.can_advance(key, cycle.run_id, online=True)
+    sleep(1.02)
+    with patch.object(server.db, "transaction", side_effect=AssertionError("Unexpected write")):
+        assert recovered.sync_one(online=True) == ("CONFIRMED" if committed else "UNRESOLVED")
+        assert recovered.can_advance(key, cycle.run_id, online=True) is committed
+    if committed:
+        observe(local_config, cycle, cycle.run_id, "PASS")
+    else:
+        with (
+            oracledb.connect(
+                user=local_config.user, password=local_config.password, dsn=local_config.dsn
+            ) as conn,
+            conn.cursor() as cursor,
+        ):
+            cursor.execute(
+                """select p.status, count(r.run_id) from mes_products p
+                            left join mes_results r on r.run_id=p.run_id
+                            where p.run_id=:rid group by p.status""",
+                {"rid": cycle.run_id},
+            )
+            assert cursor.fetchall() == [("OPEN", 0)]
+    assert server.db.pool_stats().busy == 0

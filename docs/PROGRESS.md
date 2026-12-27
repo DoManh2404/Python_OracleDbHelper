@@ -13,6 +13,7 @@
 | DEV-014 | Local telemetry verified, factory routing pending | [Alert checks](#dev-014) |
 | DEV-015 | **Failed rollback blocks DEV-018** | [Fault matrix](#dev-015) |
 | DEV-016 | Simulation passed, physical acceptance pending | [Scan to confirmation](#dev-016) |
+| DEV-017 | Policy B verified locally, field load test pending | [Station handoff](#dev-017) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
 | TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
@@ -170,3 +171,18 @@ For [test_recovery](../tests/integration/test_mes_runs_oracle.py), each syntheti
 - On Python 3.12.16 and 3.13.18, uv lock and sync checks, dependency checks, Ruff and strict mypy (41 files) passed. Initial mypy findings concerned the history list annotation and state narrowing in the new tests. Both were corrected. Each interpreter passed 262 offline tests with 26 integration cases deselected and 96.61% branch-aware library coverage. Default 3.13 pytest passed 262 with 26 opt-in skips.
 - Each full integration run passed 25 cases with one existing failure, 262 deselected and zero skips. The [DEV-015 rollback failure](#dev-015) remains visible and blocks DEV-018. Retry policy was unchanged. TASK-00 and Colima were restored to their initial stopped state.
 - Temporary wheel, sdist and Windows QA builds passed. The sdist contains the walkthrough, screenshot and simulator. Both installed wheels exposed py.typed and passed uv pip check and 262 extracted offline QA tests on macOS. Existing release archives were preserved. No physical station, Thick mode or hosted CI verification was performed.
+
+## DEV-017
+
+- [Station recovery](MES_OUTAGE.md) now handles refused and reset connections during start, submission, lookup and gate verification. The test injected a response loss after Oracle commit, refused two reads and recovered the exact receipt without another write. A separate observer verified one receipt and one detail. A subsequent loss during authorization held the product.
+- Python 3.12.16 and 3.13.18 passed locked uv sync, dependency checks, 264 offline tests (26 deselected), branch-aware coverage of 96.61%, Ruff and strict mypy (41 files). Default 3.13 pytest passed 264 with 26 opt-in skips. On each interpreter Oracle Thin passed 25 tests with one existing [DEV-015 failure](#dev-015) and 264 deselected. DEV-018 remains blocked.
+- Temporary wheel, sdist and QA builds succeeded. Both installed wheels exposed py.typed and passed dependency checks and 264 extracted QA tests on macOS. No Windows station or physical network interruption was tested.
+- Restored the stopped TASK-00 container and Colima profile. These initial tests covered the in-memory cycle before policy B was selected.
+
+### DEV-017 policy B
+
+- The project owner approved local retention for results of existing acknowledged runs only. The [SQLite outbox and handoff](MES_OUTAGE.md) block offline starts and release. No library API, driver, dependency or version change. The application records each payload before dispatch, then stores the unresolved marker before any possible write. Recovery reads by the original key and never replays uncertain DML.
+- Sixteen dedicated offline cases passed, including abrupt child process termination, storage limits, simulated disk full, corruption, scope mismatch, repeated outages, operator lookup, throttling and retention. Four distinct requests reconciled to two pending, one confirmed and one conflicting. Fixed an initial Ruff line length finding and a mypy type error on the station permission check.
+- All six station Oracle tests passed on both interpreters. Three new tests exercised restart after local storage, interruption without a receipt and interruption after a real Oracle commit. The observer found OPEN with zero receipts or PASS with one receipt and detail as expected. Three queued results cleared in 2.121 s on Python 3.12.16 and 2.113 s on 3.13.18 with one additional active reader, at most two connections and zero busy at rest. This timed functional sample includes two scheduled 1.02 s pauses. Factory backlog thresholds and load testing remain pending under the DEV-015 block on DEV-018.
+- Each locked interpreter passed dependency checks, 280 offline tests (29 deselected), 96.61% branch-aware coverage, Ruff and strict mypy on 43 files. Default 3.13 pytest passed 280 and skipped 29 opt-in tests. Both full Oracle Thin runs on TASK-00 passed 28 with one existing failure in test_recovery[rollback], 280 deselected and zero skips. Restored the initially stopped container and Colima profile.
+- Temporary wheel, sdist and three ZIPs built. Both installed wheels exposed py.typed and passed uv pip check and 280 extracted QA tests on macOS. Distribution archives were preserved. Physical station permissions, power loss, Windows and Thick mode remain unverified.

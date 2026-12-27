@@ -45,7 +45,7 @@ Sanitized trace excerpt from the local probe, showing only operation and a short
 880797 local acquire query acquire execute execute execute commit finalize
 ```
 
-The counters are process-local. A logging outage must leave transaction outcomes unchanged. Use independent durable receipts for reconciliation. If DEV-017 is approved, the queue owner must export pending count and oldest pending age in seconds.
+The counters are process-local. A logging outage must leave transaction outcomes unchanged. Use independent durable receipts for reconciliation. Use [DEV-017 outbox counts](MES_OUTAGE.md#durable-states) for pending count, oldest pending age in seconds, conflicts and exhausted attempts.
 
 | Proposed condition | Route and response | Clear condition |
 |---|---|---|

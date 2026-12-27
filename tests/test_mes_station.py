@@ -41,16 +41,22 @@ def test_invalid_reading(api: Monitor, missing: int | None) -> None:
         write.assert_not_called()
 
 
-@pytest.mark.parametrize("error", [CommitOutcomeUnknownError, PostCommitCleanupError, TimeoutError])
+@pytest.mark.parametrize(
+    "error", [CommitOutcomeUnknownError, PostCommitCleanupError, TimeoutError, ConnectionResetError]
+)
 def test_receipt_pending(api: Monitor, error: type[Exception]) -> None:
     with (
         patch.object(api, "start", return_value="rid"),
         patch.object(api, "finalize", side_effect=error()) as write,
-        patch.object(api, "reconcile", side_effect=[None, TimeoutError(), "other", "k"]) as read,
+        patch.object(
+            api,
+            "reconcile",
+            side_effect=[None, TimeoutError(), ConnectionResetError(), "other", "k"],
+        ) as read,
     ):
         cycle = Cycle(api, Start("s", "SN"))
         cycle.submit("k", 3300000)
-        for _ in range(3):
+        for _ in range(4):
             cycle.reconcile()
             assert "MES  PENDING" in cycle.display() and not cycle.can_advance()
         with pytest.raises(Conflict):
@@ -63,10 +69,11 @@ def test_receipt_pending(api: Monitor, error: type[Exception]) -> None:
             cycle.reconcile()
 
 
-def test_start_pending(api: Monitor) -> None:
+@pytest.mark.parametrize("failure", [TimeoutError, ConnectionRefusedError])
+def test_start_pending(api: Monitor, failure: type[Exception]) -> None:
     scan = Start("s", "SN")
     with (
-        patch.object(api, "start", side_effect=TimeoutError()) as write,
+        patch.object(api, "start", side_effect=failure()) as write,
         patch.object(api, "reconcile", side_effect=[None, "rid"]) as read,
     ):
         cycle = Cycle(api, scan)
