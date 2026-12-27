@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- DEV-013 and DEV-014 add application examples for sizing pools and monitoring MES requests.
+- DEV-015 attempts rollback of pending work on healthy sessions before disposal after commit uncertainty. A [failed rollback](docs/PROGRESS.md#dev-015) remains an integrity blocker.
+
 ## 0.2.2 · Internal build
 
 - DEV-011 adds an application example for idempotent MES starts, result reconciliation and retests, with offline and Oracle tests. The helper API is unchanged.

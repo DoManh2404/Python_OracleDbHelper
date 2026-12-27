@@ -153,15 +153,15 @@ class NativePool:
             conn = self._acquire_native(pool)
 
             def finish(ready: bool) -> None:
-                if not ready:
-                    pool.drop(conn)
-                    return
                 try:
                     if conn.is_healthy():
+                        # A Thin pool drop can log off a live session with pending DML.
+                        # Resolve pending work even when this handle cannot be reused.
                         if conn.transaction_in_progress:
                             conn.rollback()
-                        pool.release(conn)
-                        return
+                        if ready:
+                            pool.release(conn)
+                            return
                 except Exception as exc:
                     try:
                         pool.drop(conn)

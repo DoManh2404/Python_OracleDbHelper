@@ -542,3 +542,21 @@ def test_resuming_outer_generator_before_inner_commit(
     assert pool.release.call_args_list == [call(second), call(first)]
     with pytest.raises(TransactionError):
         helper.execute(DML, {"id": "expired"})
+
+
+def test_ambiguous_live_session_rolls_back_pending_work_before_drop(
+    db: tuple[OracleDbHelper, Mock, Mock, Mock],
+) -> None:
+    helper, pool, conn, cursor = db
+    conn.transaction_in_progress = True
+    failure = oracledb.Error()
+    conn.commit.side_effect = failure
+    with pytest.raises(CommitOutcomeUnknownError) as caught, helper.transaction() as tx:
+        tx.execute(DML, {"id": 1})
+    assert caught.value.__cause__ is failure
+    cursor.execute.assert_called_once()
+    conn.commit.assert_called_once()
+    conn.rollback.assert_called_once()
+    pool.drop.assert_called_once_with(conn)
+    pool.release.assert_not_called()
+    assert pool.mock_calls.index(call.acquire().rollback()) < pool.mock_calls.index(call.drop(conn))

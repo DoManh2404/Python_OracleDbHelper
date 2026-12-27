@@ -1,16 +1,27 @@
 """Concurrent MES writers and independent Oracle observations on the disposable schema."""
 
+import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import replace
 from threading import Barrier
+from time import monotonic, sleep
 from unittest.mock import patch
 
 import oracledb
 import pytest
 
+from examples.mes_monitor import Monitor
 from examples.mes_runs import Conflict, MesRuns, Result, Start
-from oracle_db_helper import IntegrityError, OracleConfig, OracleDbHelper, Transaction
+from oracle_db_helper import (
+    CommitOutcomeUnknownError,
+    IntegrityError,
+    OracleConfig,
+    OracleDbHelper,
+    PostCommitCleanupError,
+    Transaction,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -139,8 +150,9 @@ def test_retest_and_stale_requests(db: OracleDbHelper, local_config: OracleConfi
 
 
 def test_detail_failure_rolls_back_receipt(db: OracleDbHelper, local_config: OracleConfig) -> None:
-    client = MesRuns(db, "A", "R", "S")
-    rid = client.start(Start("start-6", "SN-6"))
+    client = MesRuns(db, "A", "R", "S", "local")
+    api = Monitor(client)
+    rid = api.start(Start("start-6", "SN-6"))
     request = Result("result-6", rid, "PASS", 3200000)
     # Make the second statement violate Oracle's NOT NULL constraint.
     execute = Transaction.execute
@@ -151,8 +163,171 @@ def test_detail_failure_rolls_back_receipt(db: OracleDbHelper, local_config: Ora
         return execute(tx, sql, binds)
 
     with patch.object(Transaction, "execute", fail_detail), pytest.raises(IntegrityError) as error:
-        client.finalize(request)
+        api.finalize(request)
+    assert api.counts()["ORA-01400"] == 1 and api.counts()["finalize_new"] == 0
     assert error.value.code == "ORA-01400"
     assert observe(local_config, rid) == ("OPEN", 0, 0)
     assert client.lookup_result(request) is None
     assert db.pool_stats().busy == 0
+    assert api.readiness()[0].healthy
+    fresh = api.start(Start("after-detail", "after-detail-scan"))
+    api.finalize(Result("after-detail-result", fresh, "PASS", 100))
+    assert observe(local_config, fresh) == ("PASS", 1, 1)
+    assert db.pool_stats().busy == 0
+
+
+def test_measured_flow(
+    db: OracleDbHelper, local_config: OracleConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    api = Monitor(MesRuns(db, "A", "R", "S", "local"))
+    scan = Start("trace-start", "private-serial")
+    caplog.set_level(logging.DEBUG, logger="oracle_db_helper")
+    caplog.set_level(logging.DEBUG, logger="mes.api")
+    rid = api.start(scan)
+    assert api.start(scan) == rid
+    assert db.pool_stats().busy == 0
+    result = Result("trace-submission", rid, "PASS", 3278912)
+    since = monotonic()
+    api.finalize(result)  # Ignore the successful response, then recover by original key.
+    assert api.reconcile(result, since=since) == result.result_request_id
+    assert api.reconcile(scan, since=since) == rid
+    assert api.finalize(result) == result.result_request_id
+    with pytest.raises(Conflict):
+        api.finalize(replace(result, voltage_uv=1))
+    counts = api.counts()
+    assert counts["start_requests"] == 2 and counts["finalize_requests"] == 3
+    assert counts["start_new"] == counts["finalize_new"] == 1
+    assert counts["start_duplicate"] == counts["finalize_duplicate"] == 1
+    assert counts["conflicts"] == 1 and counts["reconciled"] == 2
+    assert counts["reconciliation_ms_total"] >= 0
+    assert observe(local_config, rid) == ("PASS", 1, 1)
+    events = [
+        vars(record) for record in caplog.records if record.name in ("oracle_db_helper", "mes.api")
+    ]
+    trace = next(e["correlation_id"] for e in events if e["operation"] == "finalize")
+    request = [e for e in events if e["correlation_id"] == trace]
+    assert [e["operation"] for e in request] == [
+        "acquire",
+        "query",
+        "acquire",
+        "execute",
+        "execute",
+        "execute",
+        "commit",
+        "finalize",
+    ]
+    assert all(e["duration_ms"] >= 0 and e["alias"] == "local" for e in request)
+    assert all(e["exc_info"] is None and not e["args"] for e in events)
+    for token in (
+        scan.sn,
+        rid,
+        result.result_request_id,
+        "3278912",
+        "mes_results",
+        local_config.dsn,
+        local_config.password,
+        local_config.user,
+    ):
+        if token and any(token in v for e in events for v in e.values() if isinstance(v, str)):
+            pytest.fail("Sensitive field in operation logs", pytrace=False)
+    with (
+        patch("oracle_db_helper.telemetry._logger.log", side_effect=OSError()),
+        patch.object(logging.getLogger("mes.api"), "info", side_effect=OSError()),
+    ):
+        new = api.start(Start("sink-start", "sink-scan"))
+        api.finalize(Result("sink-receipt", new, "PASS", 10))
+    assert observe(local_config, new) == ("PASS", 1, 1)
+    assert db.pool_stats().busy == 0
+
+
+@pytest.mark.parametrize("fault", ["before", "after", "cleanup", "rollback", "cancel"])
+def test_recovery(db: OracleDbHelper, local_config: OracleConfig, fault: str) -> None:
+    """Control Python driver boundaries, leaving persistence and observation to Oracle."""
+    api = Monitor(MesRuns(db, "A", "R", "S", "local"))
+    rid = api.start(Start("fault-" + fault, "scan-" + fault))
+    request = Result("receipt-" + fault, rid, "PASS", 3300000)
+    assert observe(local_config, rid) == ("OPEN", 0, 0)
+    commit = oracledb.Connection.commit
+    release = oracledb.ConnectionPool.release
+    execute = Transaction.execute
+    interrupted = RuntimeError("Station cancelled")
+
+    def send(conn: oracledb.Connection) -> None:
+        if fault != "before":
+            commit(conn)
+        if fault in ("before", "after"):
+            raise oracledb.DatabaseError()
+
+    def finish(pool: oracledb.ConnectionPool, conn: oracledb.Connection) -> None:
+        if fault == "cleanup" and commits.called:
+            raise oracledb.Error()
+        release(pool, conn)
+
+    def write(tx: Transaction, sql: str, binds: dict[str, object]) -> object:
+        changed = execute(tx, sql, binds)
+        if fault in ("rollback", "cancel") and "update mes_products" in sql:
+            raise interrupted
+        return changed
+
+    expected: type[Exception] = CommitOutcomeUnknownError
+    if fault == "cleanup":
+        expected = PostCommitCleanupError
+    if fault in ("rollback", "cancel"):
+        expected = RuntimeError
+    since = monotonic()
+    with ExitStack() as stack:
+        commits = stack.enter_context(
+            patch.object(oracledb.Connection, "commit", autospec=True, side_effect=send)
+        )
+        releases = stack.enter_context(
+            patch.object(oracledb.ConnectionPool, "release", autospec=True, side_effect=finish)
+        )
+        drops = stack.enter_context(
+            patch.object(
+                oracledb.ConnectionPool,
+                "drop",
+                autospec=True,
+                side_effect=oracledb.ConnectionPool.drop,
+            )
+        )
+        rollbacks = stack.enter_context(
+            patch.object(
+                oracledb.Connection,
+                "rollback",
+                autospec=True,
+                side_effect=oracledb.Error()
+                if fault == "rollback"
+                else oracledb.Connection.rollback,
+            )
+        )
+        writes = stack.enter_context(
+            patch.object(Transaction, "execute", autospec=True, side_effect=write)
+        )
+        with pytest.raises(expected) as error:
+            api.finalize(request)
+    assert writes.call_count == 3
+    assert commits.call_count == int(fault not in ("rollback", "cancel"))
+    assert rollbacks.call_count == int(fault in ("before", "rollback", "cancel"))
+    assert releases.call_count == 1 + int(fault in ("cleanup", "cancel"))
+    assert drops.call_count == int(fault != "cancel")
+    if fault in ("rollback", "cancel"):
+        assert error.value is interrupted
+        if fault == "rollback":
+            assert any("cleanup" in note for note in interrupted.__notes__)
+    counts = api.counts()
+    assert counts["unknown_commit"] == int(fault in ("before", "after"))
+    assert counts["cleanup_failure"] == counts["finalize_new"] == int(fault == "cleanup")
+    persisted = fault in ("after", "cleanup")
+    # Pool disposal can finish on a background thread after the exception.
+    if fault in ("before", "rollback"):
+        sleep(1)
+    observed = observe(local_config, rid)
+    confirmation = api.reconcile(request, since=since)
+    assert db.pool_stats().busy == 0 and api.readiness()[0].healthy
+    fresh = api.start(Start("new-" + fault, "fresh-" + fault))
+    api.finalize(Result("next-" + fault, fresh, "PASS", 123))
+    assert observe(local_config, fresh) == ("PASS", 1, 1)
+    assert db.pool_stats().busy == 0
+    print(f"fault={fault} recovery_ms={(monotonic() - since) * 1000:.1f}")
+    assert observed == (("PASS", 1, 1) if persisted else ("OPEN", 0, 0))
+    assert confirmation == (request.result_request_id if persisted else None)

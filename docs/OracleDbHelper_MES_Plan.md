@@ -4,13 +4,13 @@
 
 **Goal.** Trace each valid test run from the station's serial number (SN) check through confirmation by the manufacturing execution system (MES). Store all required measurements and transition the product exactly once when finalizing a run. If the response is lost, the station must distinguish a confirmed save, a confirmed absence and an unresolved outcome.
 
-**Next steps.** DEV-008 through DEV-011 have passed local checks. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. Build the minimal DEV-016 flow early so QA can start failure testing.
+**Next steps.** DEV-013 and DEV-014 have [local reference results](MES_OPERATIONS.md). Resolve the [DEV-015 rollback failure](PROGRESS.md#dev-015) before DEV-018. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. Build the minimal DEV-016 flow early so QA can start failure testing.
 
 ## 1. Scope and delivery sequence
 
 [Version 0.2.2](../pyproject.toml) passed 228 offline tests with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. See the [validation log](PROGRESS.md).
 
-DEV-012 through DEV-018 are proposals based on 0.2.2. Owners still need to confirm the fields, business rules and measurement procedures. None of these seven tasks has acceptance results yet. The phase indicates when work starts.
+DEV-013 through DEV-018 require factory approval. Owners still need to confirm the fields, business rules and measurement procedures. The phase indicates when work starts.
 
 | Phase | Task | Scope | Priority | Lead | Prerequisite or status |
 |---|---|---|---|---|---|
@@ -19,17 +19,17 @@ DEV-012 through DEV-018 are proposals based on 0.2.2. Owners still need to confi
 | 1 | [DEV-010](#dev-010) | Documentation review | High | Python and QA | Complete |
 | 1 | [TASK-33](#task-33) | Windows x64 | High | Windows QA | Kits built, station checks pending |
 | 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Reference application verified on Oracle |
-| 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | Test schema and session state inventory |
-| 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Deployment topology and forecast load |
+| 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | [Local Thin experiment complete](PROGRESS.md#dev-012) |
+| 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Local counts verified, factory limits pending |
 | 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Start after the DEV-011 contract, finish in phase 4 |
-| 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Baseline metrics before fault and load tests |
+| 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Local metrics tested, factory routing pending |
 | 3 | [DEV-017](#dev-017) | Offline storage and synchronization | High if applicable | Station software | Factory policy and DEV-011 contract |
-| 3 | [DEV-015](#dev-015) | Failure and recovery | High | QA and DBA | DEV-011, minimal DEV-016 flow and DEV-014 metrics |
-| 4 | [DEV-018](#dev-018) | Load and endurance | High | Performance QA | Budget, metrics, test flow and fault results |
+| 3 | [DEV-015](#dev-015) | Failure and recovery | High | QA and DBA | Blocked by failed rollback on a live session |
+| 4 | [DEV-018](#dev-018) | Load and endurance | High | Performance QA | Blocked by DEV-015 |
 
 **Acceptance sequence**
 
-1. Settle DEV-011 first. Investigate DEV-012 and DEV-013 and decide whether offline storage is permitted while TASK-33 proceeds.
+1. Settle DEV-011 first. Confirm the DEV-012 inventory at the factory, budget connections under DEV-013 and decide whether offline storage is permitted while TASK-33 proceeds.
 2. Build DEV-016 with a simulated station and add DEV-014 metrics. Verify correctness on the test database before increasing load.
 3. Run DEV-015. Include disconnection and queue recovery if DEV-017 applies. Resolve data integrity failures before DEV-018.
 4. Measure DEV-018, then complete DEV-016 on the qualified station configuration. If connection limits change, revise DEV-013 and repeat measurements. Keep simulation evidence separate from station results.
@@ -174,11 +174,11 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 2. Set `pool_min=pool_max=1` for the test alias. Station A sets a marker and returns its connection. Station B borrows again and inspects state before business SQL. Record session identity to prove reuse.
 3. Prefer avoiding state changes or initializing explicitly in the application. Propose any shared lease lifecycle change separately with compatible defaults. Discard connections whose clean state cannot be verified. Keep MES SQL in the application.
 
-**Acceptance criteria**
+**Acceptance criteria for the [local preflight experiment](PROGRESS.md#dev-012)**
 
-- [ ] On the same session, B sees baseline values after A commits, rolls back, fails or exits early. Record an outcome or an applicability reason per state type.
-- [ ] Simulate restoration failure. Never give B the failed connection. A subsequent clean lease preserves the original failure evidence without repeating committed work.
-- [ ] Alternate A and B repeatedly and test independent aliases. No data, cursors or leases leak. At rest, `busy == 0`.
+- [x] On the same session, B sees baseline values after A commits, rolls back, fails or exits early. Record an outcome or an applicability reason per state type.
+- [x] Simulate restoration failure. Never give B the failed connection. A subsequent clean lease preserves the original failure evidence without repeating committed work.
+- [x] Alternate A and B repeatedly and test independent aliases. No data, cursors or leases leak. At rest, `busy == 0`.
 
 **Deliverables.** Before-and-after state matrix, session identities, failure simulation results and proposed remedies for outstanding isolation gaps.
 
@@ -186,7 +186,7 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 
 ### DEV-013
 
-**Budget connections per database.** The DBA and operations team start with processes, workers, replicas, directly connected stations, aliases and the allocation for each Oracle destination.
+**Budget connections per database.** See the [reference worksheet](MES_OPERATIONS.md) and [local evidence](PROGRESS.md#dev-013). The DBA and operations team start with processes, workers, replicas, directly connected stations, aliases and the allocation for each Oracle destination.
 
 **Scope and sequence**
 
@@ -199,14 +199,14 @@ For example, three processes each with two aliases targeting one database and ma
 **Acceptance criteria**
 
 - [ ] Calculate normal, peak and overlapping deployment totals. Preserve DBA-approved reserves and flag configurations exceeding limits before testing.
-- [ ] Open the planned pools. Compare `pool_stats()` per process and alias with DBA session counts. Explain differences, including unopened pools and connections outside the helper.
+- [x] Open the planned pools. Compare `pool_stats()` per process and alias with DBA session counts. Explain differences, including unopened pools and connections outside the helper.
 - [ ] Occupy every slot on the test database. The next request raises `PoolTimeoutError` within the agreed limit. Borrowing recovers after release without exceeding the budget.
 
 **Deliverables.** Per-database worksheet, candidate and rollback configurations, approver and recalculation triggers for additional workers or aliases.
 
 ### DEV-014
 
-**Monitor operations and alert on failures.** The MES API and operations teams integrate the factory monitoring system at the application layer using [logging, correlation_id, health_check and pool_stats](API_CONTRACT.md#operations).
+**Monitor operations and alert on failures.** See the [sample dashboard](MES_OPERATIONS.md) and [local evidence](PROGRESS.md#dev-014). The MES API and operations teams integrate the factory monitoring system at the application layer using [logging, correlation_id, health_check and pool_stats](API_CONTRACT.md#operations).
 
 **Scope and sequence**
 
@@ -216,9 +216,9 @@ For example, three processes each with two aliases targeting one database and ma
 
 **Acceptance criteria**
 
-- [ ] Trace a test request from API to database. Default logs exclude credentials, DSNs, SQL, binds, measurements and tracebacks containing sensitive data.
+- [x] Trace a test request from API to database. Default logs exclude credentials, DSNs, SQL, binds, measurements and tracebacks containing sensitive data.
 - [ ] Induce saturation and connectivity loss separately. Distinguish the causes and trigger and clear alerts at approved thresholds.
-- [ ] Reconcile counters with test inputs. Duplicate submissions do not increase new finalizations. A logging outage leaves commit behavior unchanged.
+- [x] Reconcile counters with test inputs. Duplicate submissions do not increase new finalizations. A logging outage leaves commit behavior unchanged.
 
 **Deliverables.** Metric definitions and units, sample dashboard, alert rules and response instructions.
 
@@ -226,7 +226,7 @@ For example, three processes each with two aliases targeting one database and ma
 
 ### DEV-015
 
-**Test failures and recovery.** QA and the DBA need the DEV-011 contract, minimal DEV-016 flow, DEV-014 metrics and an authorized fault-testing environment. Follow the [error and retry contract](API_CONTRACT.md#failures-and-retry).
+**Test failures and recovery.** The [fault matrix](PROGRESS.md#dev-015) records an open integrity failure. QA and the DBA need the DEV-011 contract, minimal DEV-016 flow, DEV-014 metrics and an authorized fault-testing environment. Follow the [error and retry contract](API_CONTRACT.md#failures-and-retry).
 
 **Scope and sequence**
 
@@ -246,7 +246,7 @@ For example, three processes each with two aliases targeting one database and ma
 **Acceptance criteria**
 
 - [ ] Record expectations, observations and before-and-after counts for every case. No automatic DML replay, duplicate transitions or false confirmation of uncertain commits.
-- [ ] Verify second-write rollback on Oracle through another connection. Report limitations for cases that could only run with mocks.
+- [x] Verify second-write rollback on Oracle through another connection. Report limitations for cases that could only run with mocks.
 - [ ] A new run succeeds after recovery with no stranded leases. Resolve prior runs or assign an owner and deadline. Open integrity failures block DEV-018.
 
 **Deliverables.** Fault matrix, sanitized logs, independent database evidence, recovery durations and procedures for each commit outcome.

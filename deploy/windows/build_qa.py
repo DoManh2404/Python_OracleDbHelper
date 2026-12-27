@@ -61,6 +61,8 @@ def main() -> None:
                 ROOT / "pyproject.toml",
                 ROOT / "examples" / "__init__.py",
                 ROOT / "examples" / "mes_runs.py",
+                ROOT / "examples" / "mes_budget.py",
+                ROOT / "examples" / "mes_monitor.py",
                 HERE / "bundle.py",
                 *sorted((ROOT / "tests").glob("test_*.py")),
             ):

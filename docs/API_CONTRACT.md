@@ -52,7 +52,7 @@ Entering helper.session(alias) initializes only that pool and borrows one connec
 
 The internal standalone_connection scope owns and closes its physical connection. NativePool owns a single native driver pool. Its acquire scope borrows a connection on behalf of the execution layer. That layer must use the handle synchronously on its owning thread, inside the scope. Applications borrow sessions using OracleDbHelper.session().
 
-Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health, rolls back pending work before release and drops an unusable handle. A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
+Borrow sets call_timeout and disables autocommit. Standalone close lets the driver roll back uncommitted work. Pool cleanup checks health and rolls back pending work on a healthy handle before release or disposal. A discarded handle does not prove rollback. If cleanup also fails, stop writes and reconcile independently. See the [DEV-015 limitation](PROGRESS.md#dev-015). A cleanup failure during another exception is recorded on the primary exception. PoolTimeoutError distinguishes a timed-out pool wait from other ConnectionError failures.
 
 ### Shutdown
 

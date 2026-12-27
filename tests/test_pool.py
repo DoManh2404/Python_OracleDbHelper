@@ -14,6 +14,7 @@ from oracle_db_helper.errors import (
     LifecycleError,
     PoolTimeoutError,
     ShutdownTimeoutError,
+    UnusableConnectionError,
 )
 from oracle_db_helper.pool import NativePool
 
@@ -260,3 +261,20 @@ def test_valid_close_budget(factory: Mock, owner: NativePool, timeout: float) ->
     owner.open()
     owner.close(timeout)
     factory.return_value.close.assert_called_once()
+
+
+def test_failed_preflight_discards_only_dirty_lease(factory: Mock, owner: NativePool) -> None:
+    owner.open()
+    native = factory.return_value
+    dirty, clean = Mock(), Mock()
+    native.acquire.side_effect = [dirty, clean]
+    cause = ValueError("Unexpected session state")
+    with pytest.raises(UnusableConnectionError) as failure, owner.acquire():
+        raise UnusableConnectionError("Session preflight failed") from cause
+    native.drop.assert_called_once_with(dirty)
+    native.release.assert_not_called()
+    with owner.acquire() as replacement:
+        assert replacement is clean
+    native.release.assert_called_once_with(clean)
+    assert failure.value.__cause__ is cause
+    owner.close(timeout=0)

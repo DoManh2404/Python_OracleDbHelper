@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import oracledb
@@ -20,10 +20,10 @@ IDENTITY = """select user, sys_context('USERENV','CON_NAME'),
                      sys_context('USERENV','DB_NAME') from dual"""
 
 
-def admin(container: str, statement: str) -> None:
+def admin(container: str, statement: str) -> str:
     sql = f"""whenever oserror exit failure
 whenever sqlerror exit failure
-set echo off verify off define off
+set echo off verify off define off heading off feedback off
 alter session set container=FREEPDB1;
 {statement};
 exit success
@@ -38,6 +38,7 @@ exit success
     if result.returncode:
         codes = re.findall(r"(?:ORA|SP2)-[0-9]+", result.stdout + result.stderr)
         raise RuntimeError(f"Local schema administration failed: {codes}")
+    return result.stdout.strip()
 
 
 @pytest.fixture(scope="session")
@@ -114,3 +115,24 @@ def db(local_config: OracleConfig) -> Iterator[OracleDbHelper]:
         yield helper
     finally:
         helper.close()
+
+
+@pytest.fixture
+def session_count(local_config: OracleConfig) -> Callable[[], int]:
+    """Count only disposable schema sessions without granting catalog access to the app."""
+    container = subprocess.check_output(
+        [*DOCKER, "compose", "ps", "-q", "db"], cwd=LOCAL, text=True, timeout=10
+    ).strip()
+    assert re.fullmatch("[a-f0-9]{64}", container)
+    owner = local_config.user
+    if not re.fullmatch("ODH_IT_[A-F0-9]{16}", owner):
+        raise ValueError("Expected a disposable test owner")
+
+    def count() -> int:
+        statement = (
+            f"variable owner varchar2(32)\nexec :owner := '{owner}'\n"
+            "select count(*) from v$session where username=:owner"
+        )
+        return int(admin(container, statement))
+
+    return count

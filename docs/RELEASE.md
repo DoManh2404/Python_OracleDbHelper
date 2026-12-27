@@ -75,6 +75,8 @@ The helper wheel is pure Python. Driver and cryptography wheels are target-speci
 
 ## Release gates
 
+**Blocked by DEV-015.** A simulated rollback failure on a live Thin session left committed data after disposal. Resolve the [failing regression](PROGRESS.md#dev-015) before DEV-018 or release approval. Existing station ZIPs predate these checks.
+
 For historical latency measurements see the [TASK-31 benchmark](history/VALIDATION.md#task-31-validation-on-2026-12-14).
 
 - DEV-010 local checks for 0.2.2 passed 228 offline cases with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. A standalone observer saw only B1 after B committed and A rolled back. See [validation history](PROGRESS.md).

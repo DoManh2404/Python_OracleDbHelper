@@ -129,9 +129,13 @@ class MesRuns:
 
     def start(self, request: Start) -> str:
         """Open one run or return a matching committed start after a duplicate race."""
+        return self.start_with_status(request)[0]
+
+    def start_with_status(self, request: Start) -> tuple[str, bool]:
+        """Return the confirmation and whether this call committed a new record."""
         existing = self.lookup_start(request)
         if existing is not None:
-            return existing
+            return existing, False
         run_id = uuid4().hex
         product = {
             "route_id": self.route_id,
@@ -172,8 +176,8 @@ class MesRuns:
             existing = self.lookup_start(request)
             if existing is None:
                 raise Conflict("Start key or product already claimed") from exc
-            return existing
-        return run_id
+            return existing, False
+        return run_id, True
 
     def lookup_result(self, request: Result) -> str | None:
         """Read a matching committed receipt without writing. None leaves the request pending."""
@@ -194,9 +198,13 @@ class MesRuns:
 
     def finalize(self, request: Result) -> str:
         """Persist one outcome and return its request ID only after confirmed commit."""
+        return self.finalize_with_status(request)[0]
+
+    def finalize_with_status(self, request: Result) -> tuple[str, bool]:
+        """Return the confirmation and whether this call committed a new record."""
         existing = self.lookup_result(request)
         if existing is not None:
-            return existing
+            return existing, False
         try:
             with self.db.transaction(self.alias) as tx:
                 _one(
@@ -232,5 +240,5 @@ class MesRuns:
             existing = self.lookup_result(request)
             if existing is None:
                 raise Conflict("Result key or run already claimed") from exc
-            return existing
-        return request.result_request_id
+            return existing, False
+        return request.result_request_id, True

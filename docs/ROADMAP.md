@@ -5,14 +5,18 @@
 ## MES reference implementation
 
 - [x] DEV-011 — [Duplicate prevention and reconciliation](MES_RECONCILIATION.md) verified on local Oracle.
+- [x] DEV-012 — [Pooled session isolation](PROGRESS.md#dev-012) tested on local Oracle Thin.
+- [x] DEV-013 — [Local connection budget](PROGRESS.md#dev-013) and saturation test.
+- [x] DEV-014 — [Reference monitoring](PROGRESS.md#dev-014) and alert simulation.
 
 ## Open work
 
+- [ ] DEV-015 — **Integrity blocker.** Resolve [pending work after failed rollback](PROGRESS.md#dev-015) before DEV-018.
 - [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. 0.2.2 installers and offline QA kit built. Verify both kits, rollback and Oracle connectivity at a test station.
 - [ ] Confirm factory-specific authorization, retention and retest rules before deployment.
-- [ ] DEV-012 to DEV-014 — Verify pooled session isolation, connection budgets and monitoring. Build the minimal DEV-016 flow alongside this work.
-- [ ] DEV-015 and DEV-017 — Test recovery and apply the approved offline policy. Include queue recovery only where permitted.
-- [ ] DEV-018 and DEV-016 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.
+- [ ] Obtain DBA and operations approval of DEV-013 capacity and DEV-014 alert thresholds for the factory.
+- [ ] DEV-017 — Apply the approved offline policy. Include queue recovery only where permitted.
+- [ ] DEV-018 (blocked by DEV-015) and DEV-016 — Measure load against agreed limits, then complete end-to-end station acceptance. See the repository file `docs/OracleDbHelper_MES_Plan.md` for scope and evidence.
 - [ ] Factory acceptance — verify the actual client mode, grants, workload, recovery and station procedures before release approval.
 
 ## Development infrastructure
