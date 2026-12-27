@@ -75,7 +75,7 @@ The helper wheel is pure Python. Driver and cryptography wheels are target-speci
 
 ## Release gates
 
-**DEV-015 passed locally on Thin 26.2.0.** Existing station ZIPs predate the fix. Before qualifying a different driver, mode or target, run both [rollback regressions](PROGRESS.md#dev-015) against an approved schema. The Thin disconnect hook is internal and can change independently of the public driver API. The [DEV-018 local comparison](MES_LOAD.md) grants no station approval. Repeat with approved target limits.
+**DEV-015 passed locally on Thin 26.2.0.** Use the [TASK-33 rebuild](PROGRESS.md#windows-kits) for station checks. Earlier ZIPs predate the fix. Before qualifying a different driver, mode or target, run both [rollback regressions](PROGRESS.md#dev-015) against an approved schema. The Thin disconnect hook is internal and can change independently of the public driver API. The [DEV-018 local comparison](MES_LOAD.md) grants no station approval. Repeat with approved target limits.
 
 For historical latency measurements see the [TASK-31 benchmark](history/VALIDATION.md#task-31-validation-on-2026-12-14).
 

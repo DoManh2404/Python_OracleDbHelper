@@ -8,11 +8,11 @@ Install standard x64 CPython with venv and ensurepip first. Choose cp312 for Pyt
 2. Extract into a fresh directory and open PowerShell in the directory containing install.py. Choose the command for your Python version. If using the full path to python.exe instead of py, omit the version selector.
 
 ```powershell
-py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-py313"
+py -3.13 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-task33-py313"
 ```
 
 ```powershell
-py -3.12 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-py312"
+py -3.12 -I .\install.py "$env:LOCALAPPDATA\MES\odh-022-task33-py312"
 ```
 
 3. The installer uses only bundled wheels, verifies hashes, runs pip check and tests the Thin import. The Interpreter line shows the path to python.exe on success. Installation runs offline without an Oracle account.

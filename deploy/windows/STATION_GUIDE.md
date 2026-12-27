@@ -10,7 +10,7 @@ Use PowerShell and standard x64 CPython 3.12 or 3.13 with venv and ensurepip. In
 
 ## 1. Verify and extract
 
-Put the ZIP and its matching `.zip.sha256` file in the same directory. Confirm the expected digest through a trusted release channel. Open PowerShell in that directory. For a single runtime kit, replace `QA` in the filename with `cp312` or `cp313` and proceed to step 3 after extraction.
+Put the ZIP and its matching `.zip.sha256` file in the same directory. Compare the sidecar digest with the approved build manifest before running the commands. Multiple 0.2.2 builds share the same filenames. Stop if the digest belongs to another build. Open PowerShell in that directory. For a single runtime kit, replace `QA` in the filename with `cp312` or `cp313` and proceed to step 3 after extraction.
 
 ```powershell
 $zip = "oracle_db_helper-0.2.2-QA-win_amd64.zip"
@@ -38,19 +38,19 @@ if ($LASTEXITCODE -ne 0) { throw "Check qa-313.log" }
 Get-Content .\qa-313.log -Tail 8
 ```
 
-Expect all bundled tests to pass (228 in the original kit, 245 with DEV-011) and a final line starting with `PASS cp312` or `PASS cp313`. The verifier checks the inner ZIP, creates a temporary environment, installs offline and runs pip check. It verifies version 0.2.2, Thin mode and py.typed, runs pytest and confirms that pip rejects a modified wheel copy. It cleans up the temporary environment on exit. No Oracle account is required. Use a fresh extraction for each acceptance run.
+Expect all bundled tests to pass (285 in the TASK-33 rebuild including the DEV-015 fix) and a final line starting with `PASS cp312` or `PASS cp313`. The verifier checks the inner ZIP, creates a temporary environment, installs offline and runs pip check. It verifies version 0.2.2, Thin mode and py.typed, runs pytest and confirms that pip rejects a modified wheel copy. It cleans up the temporary environment on exit. No Oracle account is required. Use a fresh extraction for each acceptance run.
 
 ## 3. Install for ongoing use
 
 If you started with the QA kit, repeat step 1 in the extracted QA directory with the appropriate inner ZIP. In the directory containing `install.py`, choose one command pair below. Each installation requires a new virtual environment path.
 
 ```powershell
-$venv = "$env:LOCALAPPDATA\MES\odh-022-py312"
+$venv = "$env:LOCALAPPDATA\MES\odh-022-task33-py312"
 py -3.12 -I .\install.py $venv
 ```
 
 ```powershell
-$venv = "$env:LOCALAPPDATA\MES\odh-022-py313"
+$venv = "$env:LOCALAPPDATA\MES\odh-022-task33-py313"
 py -3.13 -I .\install.py $venv
 ```
 

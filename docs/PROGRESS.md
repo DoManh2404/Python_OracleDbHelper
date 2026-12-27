@@ -16,7 +16,7 @@
 | DEV-017 | Policy B verified locally, field load test pending | [Station handoff](#dev-017) |
 | DEV-018 | TASK-00 exploration complete, field approval pending | [Load and recovery](#dev-018) |
 | DEV-019 | uv development and workflow changes verified locally | [Python matrix and packaging](#dev-019) |
-| TASK-33 | Kits built, station verification pending | [Package checks and SHA-256](#windows-kits) |
+| TASK-33 | Rebuilt with DEV-015 and checked on macOS, Windows pending | [Package checks and SHA-256](#windows-kits) |
 | Factory deployment | Pending | [Release gates](RELEASE.md#release-gates) |
 
 ## Acceptance review
@@ -28,6 +28,28 @@
 - [Hosted checks at 58c5d66](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) passed four Linux jobs and native Windows x64 cp312/cp313 jobs. The optional Oracle job was skipped. These results predate DEV-010. TASK-33 remains open for the distributed ZIPs, rollback, Oracle and station checks.
 
 ## Windows kits
+
+### TASK-33 rebuild · 2026-12-27
+
+Use `dist/0.2.2/task33-7c3e42f/windows` for the next station check. This local
+build uses the code at `7c3e42f` with updated station instructions. It includes
+the DEV-015 rollback fix. Earlier kits have identical filenames and different
+contents. Keep each archive with its own sidecar and manifest. The helper
+wheel SHA-256 is `9c9b5e2f7c7d3dac2819848bd137f4ac3cd251b4a49840e9b28aa9c4c4d092d1`.
+
+| Windows ZIP target | SHA-256 |
+|---|---|
+| QA | `8c1f3cf5374f2a55c3717c5eb7382f6055fabe76d3ed1f7ebe1398aedc55a27e` |
+| cp312 | `8ed0f83f6bf67c5feb9a9a67cebc7de2e45306e52d3adb865cb31485b41b2b1f` |
+| cp313 | `97a0fdd9210c054b19689ac0628053bd32f6419336da8ea12b83184f023cf52b` |
+
+- Verified the earlier ZIPs before reusing pinned wheelhouses. Used `uv build --offline` in a fresh output directory and the [release builders](RELEASE.md#windows-x64-offline-kits) with `--offline` for both targets and QA. Original archives were preserved.
+- macOS arm64 verified all three SHA-256 sidecars, ZIP CRCs, identical nested installers, the same typed helper wheel in both kits and six AMD64 PE binaries per target. Both Windows pip dry runs with `--no-index --require-hashes --ignore-installed` resolved all six wheels. Both modified copies were rejected by hash.
+- In separate macOS environments with spaces in their paths, installed the helper from each kit with native macOS dependencies and the bundled QA wheels. Python 3.12.16 and 3.13.18 each passed `pip check`, Thin import, installed type checks and all 285 extracted tests. The 3.13 uv cache lacked the native driver. Used the checksum-verified 0.2.1 macOS wheelhouse for driver 26.2.0 and its dependencies only.
+- Both interpreters passed locked uv sync, dependency checks, 285 offline tests (30 deselected), 96.73% branch-aware coverage, Ruff and strict mypy (44 files). Default Python 3.13 pytest passed 285 and skipped 30 opt-in tests.
+- Windows execution is deferred by request. Follow the [station guide](../deploy/windows/STATION_GUIDE.md) for both interpreters. Native DLL loading, persistent installation, previous MES startup, Oracle connectivity, station operation and any required Thick checks remain pending. No database was accessed for this rebuild.
+
+### Historical kits before the DEV-015 fix
 
 - Built the wheel and sdist with `uv build --offline`. Preserved the earlier 0.2.2 archives and manifest in dist/0.2.2/pre-task33. Both Windows kits use helper wheel SHA-256 `f7720b522bbfa7c037ff1bdc1d4b75ce85c0e2a0f2921623f6e619cdb8c5c136`. Reused only pinned driver dependencies from the verified 0.2.1 Windows archives through `bundle.py --offline`.
 - dist/0.2.2/windows contains the two runtime ZIPs, a combined QA ZIP, SHA256SUMS, individual sidecars and [station instructions](../deploy/windows/STATION_GUIDE.md). The QA kit includes the exact runtime ZIPs, six pinned test wheels and 228 offline cases. Use `verify.py` in the extracted QA folder on standard Windows x64 CPython 3.12 and 3.13.

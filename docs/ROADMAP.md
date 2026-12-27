@@ -15,7 +15,7 @@
 
 ## Open work
 
-- [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. 0.2.2 installers and offline QA kit built. Verify both kits, rollback and Oracle connectivity at a test station.
+- [ ] TASK-33 — Windows x64 CI passed cp312 and cp313 at `58c5d66`. [Rebuilt 0.2.2 kits](PROGRESS.md#windows-kits) passed macOS preflight. Verify both kits, rollback and Oracle connectivity at a test station.
 - [ ] Confirm factory-specific authorization, retention and retest rules before deployment.
 - [ ] Obtain DBA and operations approval of DEV-013 capacity and DEV-014 alert thresholds for the factory.
 - [ ] DEV-017 field validation — Confirm retention, ACLs and backlog performance on the target station under the approved field workload.
