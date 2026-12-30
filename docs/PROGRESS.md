@@ -6,7 +6,7 @@
 
 | Scope | Result | Evidence |
 |---|---|---|
-| DEV-020 | Library separated from optional projects | [Packaging and web examples](#dev-020) |
+| DEV-020 | Library separated, 285 offline and 31 local Oracle tests passed per interpreter | [Packaging and web examples](#dev-020) · [Local integration](#dev-020-oracle-integration) |
 | DEV-008 to DEV-010 | Complete on Python 3.12 and 3.13 | [228 offline tests and 8 Oracle Thin tests per interpreter](#acceptance-review) |
 | DEV-012 | Local isolation experiment complete, factory checks pending | [State matrix and session IDs](#dev-012) |
 | DEV-015 | Failed rollback fixed locally on Thin 26.2.0 | [Fault matrix](#dev-015) |
@@ -20,7 +20,25 @@ Reference project results are tracked separately in the [MES validation history]
 - On Python 3.12.16 and 3.13.18, `uv lock --check`, isolated `uv sync --locked --offline --group packaging` and `uv pip check` passed. Default `pytest -q` passed 232 tests and skipped 11 Oracle cases per interpreter. The [release coverage checks](RELEASE.md#reproduce-the-checks) measured 96.73% branch-aware coverage from the library suite alone. `pytest tests extras -m "not integration"` passed 285 tests with 31 deselected. All 31 integration cases skipped with the opt-in disabled. Ruff passed for src, tests, examples and extras. Strict mypy passed for src, tests, examples/database.py and extras (56 files).
 - Built the wheel and sdist with `uv build --offline` in a temporary directory. Verified a typed library-only wheel, one direct runtime dependency and no extras directory in either archive. On both interpreters the installed wheel passed pip check, isolated import and construction without connection calls, strict consumer typing and 232 tests from the extracted sdist. Rebuilt both offline Windows bundles and QA with verified local wheelhouses. Checksums and CRCs passed. Both macOS interpreters passed all 285 extracted QA tests. Existing distribution files were preserved.
 - On Python 3.13, Django 6.1.4 and FastAPI 0.170.7 test clients verified readiness HTTP 200 and 503, pool reuse, release, failed ping disposal and shutdown using a simulated Oracle driver. The frameworks were installed in a temporary directory only. A first FastAPI probe inherited the Django mock's failed ping. Independent mocks fixed the test. Starlette warned about the temporary HTTPX client. Two initial Ruff import formatting findings were fixed. The uv cache initially required access outside the sandbox.
-- No live Oracle, native Windows or hosted CI run. The moved Oracle schema setup and rollback checks still require an authorized integration run. TASK-33 remains separate.
+- The initial packaging checks ran offline. The follow-up below covers local Oracle. Native Windows and hosted CI remain separate.
+
+### DEV-020 Oracle integration
+
+2026-12-30 · TASK-00 FREEPDB1 on macOS ARM64, Oracle 23.26.3.0.0 Thin, python-oracledb 26.2.0. Ran `uv lock --check`, then `uv sync --locked --offline --python <version>` and `uv pip check` in separate temporary environments. The initial shell wrapper used a read-only zsh variable and exited before pytest. The corrected command ran sequentially with each environment's Python.
+
+```sh
+ORACLE_HELPER_LOCAL_TEST=1 "$PYTHON" -I -m pytest -qs tests extras -m integration --tb=short --show-capture=no
+```
+
+| Python | Library | MES | Failed | Skipped | Deselected | Duration |
+|---|---|---|---|---|---|---|
+| 3.12.16 | 11 passed | 20 passed | 0 | 0 | 285 | 14.41 s |
+| 3.13.18 | 11 passed | 20 passed | 0 | 0 | 285 | 13.51 s |
+
+- Both suites exercised their own disposable schema. Verified CRUD, LOBs, RETURNING, routines, REF CURSORs, savepoints, batch rollback, concurrency and session isolation. A separate observer confirmed the first write was absent after the second failed. A simulated rollback failure discarded the affected session and preserved the neighboring transaction.
+- MES tests covered duplicate requests, lost responses, station history, interrupted dispatch and recovery. The three queued results cleared in 2.121 s and 2.124 s respectively. The manual load scenario is separate.
+- On each interpreter, `python -I -m pytest -q tests extras -m 'not integration'` passed 285 tests with 31 deselected. `ruff check src tests examples extras` and `mypy --strict src tests examples/database.py extras` passed (56 files checked by mypy).
+- Verified zero disposable test owners and sessions before and after both runs. Restored the existing container and Colima profile to stopped. Docker's default context remained unchanged.
 
 ## Acceptance review
 
