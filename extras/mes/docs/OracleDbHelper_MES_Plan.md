@@ -1,14 +1,14 @@
 # OracleDbHelper and factory MES work plan
 
-[Documentation](README.md) · [Test evidence](PROGRESS.md#acceptance-review) · [Station guide](../deploy/windows/STATION_GUIDE.md)
+[Documentation](../../../docs/README.md) · [Test evidence](../../../docs/PROGRESS.md#acceptance-review) · [Station guide](../../windows/STATION_GUIDE.md)
 
 **Goal.** Trace each valid test run from the station's serial number (SN) check through confirmation by the manufacturing execution system (MES). Store all required measurements and transition the product exactly once when finalizing a run. If the response is lost, the station must distinguish a confirmed save, a confirmed absence and an unresolved outcome.
 
-**Next steps.** DEV-013 and DEV-014 have [local reference results](MES_OPERATIONS.md). Confirm the [DEV-015 fix](PROGRESS.md#dev-015) on the target driver before field load testing. See [DEV-018](MES_LOAD.md) for the local comparison. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. The [DEV-016 simulation](MES_STATION.md) passed locally. Physical station sign-off is pending.
+**Next steps.** DEV-013 and DEV-014 have [local reference results](MES_OPERATIONS.md). Confirm the [DEV-015 fix](../../../docs/PROGRESS.md#dev-015) on the target driver before field load testing. See [DEV-018](MES_LOAD.md) for the local comparison. Continue TASK-33 and confirm the [DEV-011 application policy](MES_RECONCILIATION.md) with station owners. The [DEV-016 simulation](MES_STATION.md) passed locally. Physical station sign-off is pending.
 
 ## 1. Scope and delivery sequence
 
-[Version 0.2.2](../pyproject.toml) passed 228 offline tests with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. See the [validation log](PROGRESS.md).
+[Version 0.2.2](../../../pyproject.toml) passed 228 offline tests with 96.62% branch-aware coverage and eight separate Oracle Thin tests on each of Python 3.12 and 3.13. See the [validation log](../../../docs/PROGRESS.md).
 
 DEV-013 through DEV-018 require factory approval. Owners still need to confirm the fields, business rules and measurement procedures. The phase indicates when work starts.
 
@@ -19,7 +19,7 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 | 1 | [DEV-010](#dev-010) | Documentation review | High | Python and QA | Complete |
 | 1 | [TASK-33](#task-33) | Windows x64 | High | Windows QA | Kits built, station checks pending |
 | 2 | [DEV-011](#dev-011) | Duplicate prevention and reconciliation | Urgent | MES API | Reference application verified on Oracle |
-| 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | [Local Thin experiment complete](PROGRESS.md#dev-012) |
+| 2 | [DEV-012](#dev-012) | Oracle session isolation | High | Python and DBA | [Local Thin experiment complete](../../../docs/PROGRESS.md#dev-012) |
 | 2 | [DEV-013](#dev-013) | Connection budgets | High | DBA and operations | Local counts verified, factory limits pending |
 | 2 | [DEV-016](#dev-016) | SN scan to confirmation | High | MES API and stations | Simulation verified, station acceptance pending |
 | 2 | [DEV-014](#dev-014) | Metrics and alerts | Medium | MES API and operations | Local metrics tested, factory routing pending |
@@ -44,13 +44,13 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 
 ### DEV-008
 
-**Isolate interleaved generator writes.** Python owns routing and QA checks persistence. The [helper](../src/oracle_db_helper/helper.py) defaults to the innermost transaction for the current thread and asyncio task. Generators sharing an alias and owner can resume across `yield` in a different transaction. Follow the [MES example](../examples/mes.py) and pass `tx` explicitly.
+**Isolate interleaved generator writes.** Python owns routing and QA checks persistence. The [helper](../../../src/oracle_db_helper/helper.py) defaults to the innermost transaction for the current thread and asyncio task. Generators sharing an alias and owner can resume across `yield` in a different transaction. Follow the [MES example](../examples/mes.py) and pass `tx` explicitly.
 
 **Verified scope**
 
-1. In the [regression suite](../tests/test_transaction_stream.py), write A1 and suspend A. Write B1 and suspend B. Resume A for A2 while B remains open. Commit B and fail A.
+1. In the [regression suite](../../../tests/test_transaction_stream.py), write A1 and suspend A. Write B1 and suspend B. Resume A for A2 while B remains open. Commit B and fail A.
 2. Compare `db.execute()` with explicit `tx.execute()` and `tx.execute_many()`. Avoid holding transactions across yields and close scopes on early generator termination.
-3. Preserve the [API contract](API_CONTRACT.md). The 0.2.2 option `strict_transaction` defaults to false. When enabled with overlapping scopes on the same helper and owner, reject implicit writes before SQL execution or batch iteration.
+3. Preserve the [API contract](../../../docs/API_CONTRACT.md). The 0.2.2 option `strict_transaction` defaults to false. When enabled with overlapping scopes on the same helper and owner, reject implicit writes before SQL execution or batch iteration.
 
 **Acceptance criteria**
 
@@ -58,17 +58,17 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 - [x] Cover ordinary nesting, wrong aliases, out-of-order closure, foreign threads, separate tasks and cancellation before commit. No transactions or busy connections remain.
 - [x] Test both modes. Strict mode raises `TransactionError` before side effects.
 
-**Evidence.** Default implicit routing sent A2 to B in the [mock reproduction](../tests/test_transaction_stream.py). Explicit handles isolated the writes. The [Oracle test](../tests/integration/test_local.py) verified B1 independently and observed busy leases fall from two to one to zero.
+**Evidence.** Default implicit routing sent A2 to B in the [mock reproduction](../../../tests/test_transaction_stream.py). Explicit handles isolated the writes. The [Oracle test](../../../tests/integration/test_local.py) verified B1 independently and observed busy leases fall from two to one to zero.
 
 ### DEV-009
 
-**Validate pool shutdown timeouts.** Python owns the [helper](../src/oracle_db_helper/helper.py) and [pool](../src/oracle_db_helper/pool.py) checks.
+**Validate pool shutdown timeouts.** Python owns the [helper](../../../src/oracle_db_helper/helper.py) and [pool](../../../src/oracle_db_helper/pool.py) checks.
 
 **Verified scope**
 
 1. Share one validator for `OracleDbHelper.close()`, `close_alias()` and `NativePool.close()`. Timeouts in seconds must satisfy `0 <= timeout <= threading.TIMEOUT_MAX`.
 2. Raise `ValueError` before computing a deadline or changing `_closed`, `_disabled` or `_closing`. Keep one drain budget across aliases.
-3. Use parameterized [helper](../tests/test_helper.py) and [pool](../tests/test_pool.py) tests with idle pools or mocks for the upper boundary.
+3. Use parameterized [helper](../../../tests/test_helper.py) and [pool](../../../tests/test_pool.py) tests with idle pools or mocks for the upper boundary.
 
 **Acceptance criteria**
 
@@ -76,7 +76,7 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 - [x] After an invalid timeout with a busy session, release it and borrow again. Other aliases remain available.
 - [x] Accept zero, 30 and `TIMEOUT_MAX`. Zero on a busy pool raises `ShutdownTimeoutError` immediately. Closing succeeds after release.
 
-**Evidence.** See the [mock results](PROGRESS.md).
+**Evidence.** See the [mock results](../../../docs/PROGRESS.md).
 
 | Input | Outcome | Admission or recovery |
 |---|---|---|
@@ -86,12 +86,12 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 
 ### DEV-010
 
-**Review development guidance against the patch.** Maintainers and QA checked [AGENTS.md](../AGENTS.md) against 0.2.2.
+**Review development guidance against the patch.** Maintainers and QA checked [AGENTS.md](../../../AGENTS.md) against 0.2.2.
 
 **Verified scope**
 
-1. Compare API, transactions, pools, errors and packaging against the [contract](API_CONTRACT.md), [source](../src/oracle_db_helper/), [CI](../.github/workflows/ci.yml) and DEV-008 decision.
-2. Check examples, links and commands from the repository root. Record approved changes in the guides, [decisions](DECISIONS.md) and [changelog](../CHANGELOG.md).
+1. Compare API, transactions, pools, errors and packaging against the [contract](../../../docs/API_CONTRACT.md), [source](../../../src/oracle_db_helper), [CI](../../../.github/workflows/ci.yml) and DEV-008 decision.
+2. Check examples, links and commands from the repository root. Record approved changes in the guides, [decisions](../../../docs/DECISIONS.md) and [changelog](../../../CHANGELOG.md).
 
 **Acceptance criteria**
 
@@ -99,19 +99,19 @@ DEV-013 through DEV-018 require factory approval. Owners still need to confirm t
 - [x] Documentation identifies proposals separately, uses supported parameters and reports only checks actually performed.
 - [x] CI commands, coverage threshold, DML replay restrictions and handoff rules match the release.
 
-**Evidence.** See the [release procedure](RELEASE.md) and [DEV-010 results](PROGRESS.md).
+**Evidence.** See the [release procedure](../../../docs/RELEASE.md) and [DEV-010 results](../../../docs/PROGRESS.md).
 
 ### TASK-33
 
-**Qualify offline installation on Windows x64.** Windows QA and packaging engineers own station verification. The [roadmap](ROADMAP.md) remains open. [Windows CI](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) passed cp312 and cp313 at `58c5d66`, including tamper rejection. The following checks apply to the actual distributed kits.
+**Qualify offline installation on Windows x64.** Windows QA and packaging engineers own station verification. The [roadmap](../../../docs/ROADMAP.md) remains open. [Windows CI](https://github.com/DoManh2404/Python_OracleDbHelper/actions/runs/51796597616) passed cp312 and cp313 at `58c5d66`, including tamper rejection. The following checks apply to the actual distributed kits.
 
-Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest and 228 offline tests. See [checksums and verification scope](PROGRESS.md#windows-kits).
+Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest and 228 offline tests. See [checksums and verification scope](../../windows/PROGRESS.md#windows-kits).
 
 **Station procedure**
 
 1. Verify the QA ZIP against the trusted digest before extraction. Prepare standard x64 CPython and disconnect from package repositories.
-2. Follow the [station guide](../deploy/windows/STATION_GUIDE.md). Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from the extracted QA directory. Save separate logs. The verifier creates a temporary environment, tests a modified wheel copy and cleans up.
-3. For persistent installation, run [install.py](../deploy/windows/install.py) from the appropriate inner ZIP into a fresh environment. Check that the old environment starts before switching.
+2. Follow the [station guide](../../windows/STATION_GUIDE.md). Run `py -3.12 -I verify.py` and `py -3.13 -I verify.py` from the extracted QA directory. Save separate logs. The verifier creates a temporary environment, tests a modified wheel copy and cleans up.
+3. For persistent installation, run [install.py](../../windows/install.py) from the appropriate inner ZIP into a fresh environment. Check that the old environment starts before switching.
 
 **Acceptance criteria**
 
@@ -132,7 +132,7 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 
 **Prevent duplicates and reconcile results.** The MES API team leads with station engineers and the DBA. Define who may start, finalize and retest a serial number at a given operation and route.
 
-[record_measurement()](../examples/mes.py) writes two tables in one transaction. [Existing tests](../tests/integration/test_local.py) cover successful writes and rollback. To recover from lost responses, MES must persist the relationship between station requests and saved runs.
+[record_measurement()](../examples/mes.py) writes two tables in one transaction. [Existing tests](../tests/integration/test_mes_example.py) cover successful writes and rollback. To recover from lost responses, MES must persist the relationship between station requests and saved runs.
 
 | Proposed identifier | Origin | Resubmission | Authorized retest |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 
 ### DEV-012
 
-**Isolate Oracle session state between stations.** Python engineers and the DBA use a test schema with the intended driver mode and packages. [Current cleanup](ARCHITECTURE.md#lifetime-of-a-connection) covers transactions and resources. Verify session-scoped state separately.
+**Isolate Oracle session state between stations.** Python engineers and the DBA use a test schema with the intended driver mode and packages. [Current cleanup](../../../docs/ARCHITECTURE.md#lifetime-of-a-connection) covers transactions and resources. Verify session-scoped state separately.
 
 **Scope and sequence**
 
@@ -174,7 +174,7 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 2. Set `pool_min=pool_max=1` for the test alias. Station A sets a marker and returns its connection. Station B borrows again and inspects state before business SQL. Record session identity to prove reuse.
 3. Prefer avoiding state changes or initializing explicitly in the application. Propose any shared lease lifecycle change separately with compatible defaults. Discard connections whose clean state cannot be verified. Keep MES SQL in the application.
 
-**Acceptance criteria for the [local preflight experiment](PROGRESS.md#dev-012)**
+**Acceptance criteria for the [local preflight experiment](../../../docs/PROGRESS.md#dev-012)**
 
 - [x] On the same session, B sees baseline values after A commits, rolls back, fails or exits early. Record an outcome or an applicability reason per state type.
 - [x] Simulate restoration failure. Never give B the failed connection. A subsequent clean lease preserves the original failure evidence without repeating committed work.
@@ -192,7 +192,7 @@ Both installers share one 0.2.2 wheel. The QA archive contains both ZIPs, pytest
 
 1. List each process group and actual pool. Group aliases by destination database. Include background workers, direct station connections and overlapping deployments. HTTP-only stations have no Oracle pool of their own.
 2. For each database, sum `concurrent processes × matching pools per process × pool_max` across groups. Use `pool_min` for the initial allocation of opened pools. Compare totals with the DBA limit after other workloads and reserves.
-3. Choose `pool_min`, `pool_max`, `pool_increment` and [timeouts](API_CONTRACT.md#configuration) using lease duration and station wait budgets. Transport timeouts use seconds. Pool waits and database calls use milliseconds. Include time spent outside the database.
+3. Choose `pool_min`, `pool_max`, `pool_increment` and [timeouts](../../../docs/API_CONTRACT.md#configuration) using lease duration and station wait budgets. Transport timeouts use seconds. Pool waits and database calls use milliseconds. Include time spent outside the database.
 
 For example, three processes each with two aliases targeting one database and maxima of four and two require up to 18 connections. Two fully overlapping deployments require 36. These figures illustrate the calculation only.
 
@@ -207,7 +207,7 @@ For example, three processes each with two aliases targeting one database and ma
 
 ### DEV-014
 
-**Monitor operations and alert on failures.** See the [sample dashboard](MES_OPERATIONS.md) and [local evidence](PROGRESS.md#dev-014). The MES API and operations teams integrate the factory monitoring system at the application layer using [logging, correlation_id, health_check and pool_stats](API_CONTRACT.md#operations).
+**Monitor operations and alert on failures.** See the [sample dashboard](MES_OPERATIONS.md) and [local evidence](PROGRESS.md#dev-014). The MES API and operations teams integrate the factory monitoring system at the application layer using [logging, correlation_id, health_check and pool_stats](../../../docs/API_CONTRACT.md#operations).
 
 **Scope and sequence**
 
@@ -227,7 +227,7 @@ For example, three processes each with two aliases targeting one database and ma
 
 ### DEV-015
 
-**Test failures and recovery.** The [fault matrix](PROGRESS.md#dev-015) records the original failure and verified Thin fix. QA and the DBA need the DEV-011 contract, minimal DEV-016 flow, DEV-014 metrics and an authorized fault-testing environment. Follow the [error and retry contract](API_CONTRACT.md#failures-and-retry).
+**Test failures and recovery.** The [fault matrix](../../../docs/PROGRESS.md#dev-015) records the original failure and verified Thin fix. QA and the DBA need the DEV-011 contract, minimal DEV-016 flow, DEV-014 metrics and an authorized fault-testing environment. Follow the [error and retry contract](../../../docs/API_CONTRACT.md#failures-and-retry).
 
 **Scope and sequence**
 
@@ -297,7 +297,7 @@ For example, three processes each with two aliases targeting one database and ma
 
 ### DEV-018
 
-**Measure load, capacity and endurance.** Performance QA leads with DBA and operations oversight. Require DEV-013, DEV-014, data integrity evidence from DEV-015 and the minimal DEV-016 flow. Include DEV-017 traffic where permitted. The [historical benchmark](history/VALIDATION.md#task-31-validation-on-2026-12-14) covers only short local queries.
+**Measure load, capacity and endurance.** Performance QA leads with DBA and operations oversight. Require DEV-013, DEV-014, data integrity evidence from DEV-015 and the minimal DEV-016 flow. Include DEV-017 traffic where permitted. The [historical benchmark](../../../docs/history/VALIDATION.md#task-31-validation-on-2026-12-14) covers only short local queries.
 
 **Scope and sequence**
 
@@ -326,5 +326,5 @@ For example, three processes each with two aliases targeting one database and ma
 ## 7. Acceptance records
 
 - Record task ID, version, environment, tester, sanitized inputs, expected and observed results and evidence links. Distinguish passed, failed, untested and inapplicable cases with reasons.
-- For library changes, follow the [release checks](RELEASE.md#reproduce-the-checks) and [project rules](../AGENTS.md). Check Python 3.12 and 3.13, at least 95% branch-aware coverage, Ruff and strict mypy. Verify transaction changes against a dedicated Oracle test schema with an independent rollback observer.
+- For library changes, follow the [release checks](../../../docs/RELEASE.md#reproduce-the-checks) and [project rules](../../../AGENTS.md). Check Python 3.12 and 3.13, at least 95% branch-aware coverage, Ruff and strict mypy. Verify transaction changes against a dedicated Oracle test schema with an independent rollback observer.
 - Separate mock, Oracle test, Windows CI and physical station evidence. Require evidence from the specified environment before marking a criterion complete. Keep business SQL, queues and web dependencies in the application.

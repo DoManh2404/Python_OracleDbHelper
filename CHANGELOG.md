@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DEV-020 moves the MES reference application and Windows tooling into `extras/mes` and `extras/windows` in the checkout. Both are excluded from source and wheel distributions. Django and FastAPI examples use application-supplied configuration. The library API and dependency range are unchanged.
+
 - DEV-017 adds a station-side SQLite outbox for existing run results and read-only reconciliation after interrupted dispatch.
 
 - DEV-016 adds a simulated voltage station with authorization, expiry, retest history and read-only recovery of lost confirmations.

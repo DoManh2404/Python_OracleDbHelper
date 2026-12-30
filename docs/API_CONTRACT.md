@@ -82,7 +82,7 @@ Query values are detached before the connection is returned. See [Oracle results
 
 Use `with session.stream(sql, binds, fetch_size=100) as rows` to iterate ordered tuples with column metadata at `rows.columns`. `session.query_iterator` is the same operation. A stream fetches its next batch on demand and uses the same exact-number mapping as query. Set fetch_size to a positive integer. Iteration retains one batch in Python; driver fetch and prefetch buffers are also sized in rows. Memory per batch depends on row width. Exhaustion, explicit close and context exit close the cursor. An early break inside a with block closes it at block exit. The session closes abandoned streams before returning its connection.
 
-For a single query use `with helper.query_iterator(sql, binds, fetch_size=100, alias="mes") as rows`. The helper borrows the connection at context entry and releases it at context exit. An enclosing session or transaction retains its own lease after a stream closes.
+For a single query use `with helper.query_iterator(sql, binds, fetch_size=100, alias="main") as rows`. The helper borrows the connection at context entry and releases it at context exit. An enclosing session or transaction retains its own lease after a stream closes.
 
 ## Transactions and writes
 
@@ -93,7 +93,7 @@ Each session, transaction and stream belongs to its opening thread and asyncio t
 Pass the transaction to each collaborating function. In this example `measurements` yields mappings with keys `id` and `value`.
 
 ```python
-with helper.transaction("mes") as tx:
+with helper.transaction("main") as tx:
     tx.execute("UPDATE test_runs SET status=:status WHERE id=:id",
                {"status": "complete", "id": run_id})
     tx.execute_many("INSERT INTO measurements (run_id, value) VALUES (:id, :value)",
@@ -109,7 +109,9 @@ with helper.transaction("mes") as tx:
 
 ### Failed rollback disposal
 
-Thin leases require an emergency disconnect capability before application SQL. Missing support raises ConnectionConfigurationError. On a failed rollback the helper disconnects the transport before dropping the handle. No SQL fallback, second rollback or replay occurs. If disconnect fails or the handle still reports healthy, that pool stops admission and retains the handle. Close raises ConnectionError while the quarantined handle remains healthy. Follow the [operator procedure](MES_OPERATIONS.md#dev-015--recovery-procedure). Thick uses native disposal. See [tested versions and limits](PROGRESS.md#dev-015).
+Thin leases require an emergency disconnect capability before application SQL. Missing support raises ConnectionConfigurationError. On a failed rollback the helper disconnects the transport before dropping the handle. No SQL fallback, second rollback or replay occurs. If disconnect fails or the handle still reports healthy, that pool stops admission and retains the handle. Close raises ConnectionError while the quarantined handle remains healthy. Thick uses native disposal. See [tested versions and limits](PROGRESS.md#dev-015).
+
+Keep the affected alias offline and let other leases drain. Ask the DBA to identify and disconnect the affected session before retrying close. Verify the persisted state independently before authorizing further writes.
 
 ### Transaction completion
 
@@ -127,7 +129,7 @@ Within an active transaction, `tx.savepoint(name)` issues SAVEPOINT and `tx.roll
 
 ## Procedures and functions
 
-`tx.call_procedure(name, binds=None)` and `tx.call_function(name, return_type, binds=None)` execute once on the transaction connection. Both may change data. Use unquoted identifiers starting with an ASCII letter and continuing with ASCII letters, digits, underscore, dollar or hash (up to 128 characters per component, subject to the database's own limits). Routine names accept one to three components, for example MES.PKG_TEST.SCORE. Savepoints and formal parameter names each accept one component. Formal parameter names must be unique ignoring case. Choose trusted routine names in the application.
+`tx.call_procedure(name, binds=None)` and `tx.call_function(name, return_type, binds=None)` execute once on the transaction connection. Both may change data. Use unquoted identifiers starting with an ASCII letter and continuing with ASCII letters, digits, underscore, dollar or hash (up to 128 characters per component, subject to the database's own limits). Routine names accept one to three components, for example APP.PKG_TEST.SCORE. Savepoints and formal parameter names each accept one component. Formal parameter names must be unique ignoring case. Choose trusted routine names in the application.
 
 | Argument | Contract |
 |---|---|
@@ -144,7 +146,7 @@ from decimal import Decimal
 
 from oracle_db_helper import Out
 
-with helper.transaction("mes") as tx:
+with helper.transaction("main") as tx:
     tx.savepoint("before_check")
     status = tx.call_procedure("PKG_TEST.CHECK_RUN", {
         "P_RUN_ID": run_id,
@@ -168,8 +170,8 @@ import oracledb
 
 from oracle_db_helper import Out
 
-with helper.transaction("mes") as tx:
-    result = tx.call_procedure("MES.PKG_REPORT.READ_RUN", {
+with helper.transaction("main") as tx:
+    result = tx.call_procedure("APP.PKG_REPORT.READ_RUN", {
         "P_RUN": run_id,
         "P_ROWS": Out(oracledb.DB_TYPE_CURSOR),
     })

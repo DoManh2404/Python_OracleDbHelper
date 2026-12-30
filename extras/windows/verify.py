@@ -55,7 +55,7 @@ def main() -> None:
         )
         subprocess.run([*pip, "check"], check=True)
         subprocess.run(
-            [python, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+            [python, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests", "extras"],
             cwd=ROOT,
             env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_ADDOPTS": ""},
             check=True,

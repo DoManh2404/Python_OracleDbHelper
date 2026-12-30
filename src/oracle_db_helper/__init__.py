@@ -1,4 +1,4 @@
-"""Python package for the Oracle database helper used by MES and test stations."""
+"""Synchronous Oracle access with pooled sessions and explicit transactions."""
 
 from .config import DriverConfig, OracleConfig
 from .errors import (

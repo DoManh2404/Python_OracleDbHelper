@@ -1,4 +1,4 @@
-"""Run from the checkout with python -m examples.mes to check a database."""
+"""Run from the checkout with python -m extras.mes.examples.mes to check a database."""
 
 import os
 from decimal import Decimal

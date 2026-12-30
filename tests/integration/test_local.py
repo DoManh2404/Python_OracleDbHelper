@@ -3,8 +3,6 @@ from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from decimal import Decimal
-from pathlib import Path
-from runpy import run_path
 from time import perf_counter
 
 import oracledb
@@ -84,17 +82,6 @@ def test_local_concurrency(db: OracleDbHelper) -> None:
     with db.session(), db.session():
         assert db.health_check().reason == "pool_timeout"
     assert db.health_check().healthy and db.pool_stats().busy == 0
-
-
-def test_station_example(db: OracleDbHelper) -> None:
-    example = run_path(str(Path(__file__).resolve().parents[2] / "examples" / "mes.py"))
-    assert example["check_connection"](db)
-    example["record_measurement"](db, 1001, Decimal("3.32"))
-    with db.session() as session:
-        assert session.scalar("select voltage from station_events where event_id=1001") == Decimal(
-            "3.32"
-        )
-        assert session.scalar("select count(*) from station_log where event_id=1001") == 1
 
 
 def test_second_write_failure_rolls_back_first(db: OracleDbHelper) -> None:

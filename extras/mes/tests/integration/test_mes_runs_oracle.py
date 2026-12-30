@@ -12,8 +12,8 @@ from unittest.mock import patch
 import oracledb
 import pytest
 
-from examples.mes_monitor import Monitor
-from examples.mes_runs import Conflict, MesRuns, Result, Start
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_runs import Conflict, MesRuns, Result, Start
 from oracle_db_helper import (
     CommitOutcomeUnknownError,
     IntegrityError,

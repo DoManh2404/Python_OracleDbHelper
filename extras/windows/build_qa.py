@@ -59,12 +59,11 @@ def main() -> None:
                 archive.write(file, file.name)
             for file in (
                 ROOT / "pyproject.toml",
-                ROOT / "examples" / "__init__.py",
-                ROOT / "examples" / "mes_runs.py",
-                ROOT / "examples" / "mes_budget.py",
-                ROOT / "examples" / "mes_monitor.py",
-                ROOT / "examples" / "mes_station.py",
-                ROOT / "examples" / "mes_outbox.py",
+                ROOT / "extras" / "__init__.py",
+                ROOT / "extras" / "mes" / "__init__.py",
+                *sorted((ROOT / "extras" / "mes" / "examples").glob("*.py")),
+                *sorted((ROOT / "extras" / "mes" / "tests").glob("test_*.py")),
+                *sorted((HERE / "tests").glob("test_*.py")),
                 HERE / "bundle.py",
                 *sorted((ROOT / "tests").glob("test_*.py")),
             ):

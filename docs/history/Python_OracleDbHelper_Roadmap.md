@@ -2,7 +2,7 @@
 
 - **Goal** Build a shared Python library for Oracle, MES, FastAPI and factory test programs.
 - **Development machine** Mac mini M2 Pro with 16 GB RAM.
-- **Original status** The user reported TASK-00 complete without independent verification. TASK-01 through TASK-30 were pending confirmation. See [current progress](docs/PROGRESS.md) for subsequent work.
+- **Original status** The user reported TASK-00 complete without independent verification. TASK-01 through TASK-30 were pending confirmation. See [current progress](../PROGRESS.md) for subsequent work.
 - **Reference C# source** /Users/manhdx/Documents/GitHub/DotNet_WebAPI/WebApi/DbHelper
 - **Python repository** /Users/manhdx/Documents/GitHub/Python_OracleDbHelper
 

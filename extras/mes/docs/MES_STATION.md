@@ -1,6 +1,6 @@
 # DEV-016 · Scan to MES confirmation
 
-The [station simulator](../examples/mes_station.py) exercises the [DEV-011 receipt model](MES_RECONCILIATION.md) through the [DEV-014 monitor](MES_OPERATIONS.md). The local exercise passed. Factory acceptance remains open. [DEV-015](PROGRESS.md#dev-015) passed locally on Thin. See [DEV-018](MES_LOAD.md) for simulated station load.
+The [station simulator](../examples/mes_station.py) exercises the [DEV-011 receipt model](MES_RECONCILIATION.md) through the [DEV-014 monitor](MES_OPERATIONS.md). The local exercise passed. Factory acceptance remains open. [DEV-015](../../../docs/PROGRESS.md#dev-015) passed locally on Thin. See [DEV-018](MES_LOAD.md) for simulated station load.
 
 ## Reference configuration
 
@@ -35,11 +35,11 @@ sequenceDiagram
 
 ## Run the simulation
 
-Use the [authorized TASK-00 setup](RELEASE.md#reproduce-the-checks) from the checkout. The second command creates and removes a disposable schema.
+Use the [authorized TASK-00 setup](../../../docs/RELEASE.md#reproduce-the-checks) from the checkout. The second command creates and removes a disposable schema.
 
 ```sh
-uv run --locked pytest -q tests/test_mes_station.py
-ORACLE_HELPER_LOCAL_TEST=1 .venv/bin/python -m pytest -qs tests/integration/test_mes_station_oracle.py
+uv run --locked pytest -q extras/mes/tests/test_mes_station.py
+ORACLE_HELPER_LOCAL_TEST=1 .venv/bin/python -m pytest -qs extras/mes/tests/integration/test_mes_station_oracle.py
 ```
 
 A cycle retains the original start and result requests in memory. After a lost start, call cycle.reconcile() before measuring. After a lost result, the same method reads the receipt without resubmitting. An empty or unavailable lookup leaves the cycle pending. Escalate unresolved requests under the [recovery procedure](MES_OPERATIONS.md#dev-015--recovery-procedure). For approved local retention of results from acknowledged runs, use the [DEV-017 SQLite outbox](MES_OUTAGE.md) instead of direct submission.
@@ -67,7 +67,7 @@ Wrong route, wrong step, unknown SN and denied access were rejected before openi
 
 On 2026-12-27 the [Oracle station tests](../tests/integration/test_mes_station_oracle.py)
 repeated D16-A through D16-D and added D16-E on TASK-00 with the [TASK-33
-helper wheel](PROGRESS.md#windows-kits). The screenshot above is from the
+helper wheel](../../windows/PROGRESS.md#windows-kits). The screenshot above is from the
 earlier simulation. The following observations are from the new automated
 test, with synthetic inputs, a temporary SQLite file and an independent
 Oracle reader. No physical device was connected.
@@ -93,7 +93,7 @@ set `PYTHON` to that environment's interpreter. Keep the TASK-00 fixture
 on the local test host. The offline Windows QA ZIP excludes Oracle tests.
 
 ```sh
-ORACLE_HELPER_LOCAL_TEST=1 "$PYTHON" -I -m pytest -qs tests/integration/test_mes_station_oracle.py
+ORACLE_HELPER_LOCAL_TEST=1 "$PYTHON" -I -m pytest -qs extras/mes/tests/integration/test_mes_station_oracle.py
 ```
 
 ## Independent verification
@@ -116,7 +116,7 @@ order by s.started_at, s.run_id
 
 ## Physical acceptance
 
-**Pending.** Complete [TASK-33](../deploy/windows/STATION_GUIDE.md) for the
+**Pending.** Complete [TASK-33](../../windows/STATION_GUIDE.md) for the
 intended Windows interpreter. Confirm the target session policy, rollback
 behavior, local queue permissions and approved load and recovery limits before
 sign-off. Use a dedicated test destination and approved synthetic products.

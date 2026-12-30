@@ -56,8 +56,8 @@ Each run uses a distinct synthetic product, one integer voltage and one receipt.
 
 ## Reproduction
 
-Use the existing [TASK-00](../infra/oracle-local/README.md) test account on
-macOS. Check the [rollback regressions](PROGRESS.md#dev-015) first. Run from
+Use the existing [TASK-00](../../../infra/oracle-local/README.md) test account on
+macOS. Check the [rollback regressions](../../../docs/PROGRESS.md#dev-015) first. Run from
 the repository root with the database healthy and other test traffic stopped.
 The [runner](../tests/integration/mes_load.py) requires an explicit file path.
 The ordinary integration suite excludes this load.
@@ -67,7 +67,7 @@ uv sync --locked
 for maximum in 2 3
 do
   ORACLE_HELPER_LOCAL_TEST=1 MES_POOL_MAX="$maximum" .venv/bin/python -m pytest \
-    -qs tests/integration/mes_load.py --tb=short --show-capture=no || break
+    -qs extras/mes/tests/integration/mes_load.py --tb=short --show-capture=no || break
 done
 ```
 

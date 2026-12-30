@@ -10,10 +10,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from examples.mes_monitor import Monitor
-from examples.mes_outbox import MAX_ATTEMPTS, RETENTION_S, Outbox, StorageError
-from examples.mes_runs import Conflict, Start
-from examples.mes_station import Cycle, StationRuns
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_outbox import MAX_ATTEMPTS, RETENTION_S, Outbox, StorageError
+from extras.mes.examples.mes_runs import Conflict, Start
+from extras.mes.examples.mes_station import Cycle, StationRuns
 from oracle_db_helper import CommitOutcomeUnknownError, OracleDbHelper, PostCommitCleanupError
 
 
@@ -76,7 +76,7 @@ def test_no_replay_after_dispatch(path: Path, api: Monitor, failure: type[BaseEx
     box = Outbox.provision(path, api)
     box.record(opened(box), "k", 3300000)
     with (
-        patch("examples.mes_outbox.time", return_value=2000000000.0) as clock,
+        patch("extras.mes.examples.mes_outbox.time", return_value=2000000000.0) as clock,
         patch.object(StationRuns, "lookup_result", return_value=None),
         patch.object(api, "finalize", side_effect=failure()) as send,
         patch.object(api, "reconcile", side_effect=[None, "k"]) as reconcile,
@@ -112,7 +112,7 @@ def test_limits_and_manual_lookup(
 ) -> None:
     box = Outbox.provision(path, api)
     with (
-        patch("examples.mes_outbox.time", return_value=2000000000.0) as clock,
+        patch("extras.mes.examples.mes_outbox.time", return_value=2000000000.0) as clock,
         patch.object(StationRuns, "lookup_result", side_effect=ConnectionRefusedError()) as read,
         patch.object(api, "finalize") as send,
     ):
@@ -237,7 +237,7 @@ def test_process_exit(path: Path, api: Monitor, dispatch: bool) -> None:
 def test_mixed_counts_and_no_duplicate_send(path: Path, api: Monitor) -> None:
     box = Outbox.provision(path, api)
     with (
-        patch("examples.mes_outbox.time", return_value=2000000000.0) as clock,
+        patch("extras.mes.examples.mes_outbox.time", return_value=2000000000.0) as clock,
         patch.object(StationRuns, "lookup_result", side_effect=[None, Conflict(), None]),
         patch.object(api, "finalize", side_effect=["a", CommitOutcomeUnknownError()]) as send,
     ):

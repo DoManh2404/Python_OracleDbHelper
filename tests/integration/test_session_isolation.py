@@ -24,8 +24,8 @@ STATE = """select dbms_session.unique_session_id, sys_context('USERENV','CLIENT_
                 (select value from nls_session_parameters where parameter='NLS_DATE_FORMAT'),
                 (select value from nls_session_parameters where parameter='NLS_NUMERIC_CHARACTERS')
            from dual"""
-INSERT = "insert into station_log(event_id) values (:id)"
-COUNT = "select count(*) from station_log where event_id=:id"
+INSERT = "insert into samples(id) values (:id)"
+COUNT = "select count(*) from samples where id=:id"
 
 
 @pytest.fixture
@@ -62,7 +62,7 @@ class AbortRun(Exception):
     pass
 
 
-def test_station_handoffs(pools: OracleDbHelper) -> None:
+def test_session_handoffs(pools: OracleDbHelper) -> None:
     with pools.session("line") as first, pools.session("other") as second:
         baseline, other = snapshot(first), snapshot(second)
         assert baseline[1] is other[1] is None

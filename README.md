@@ -1,68 +1,111 @@
-# Python_OracleDbHelper
+# OracleDbHelper
 
-A synchronous Oracle library for MES applications and test stations. Each database alias has its own connection pool. Threads in a process can share a helper. Use each session, transaction and REF CURSOR only on the thread and asyncio task that opened it.
+A synchronous Python library for Oracle Database. It manages connection pools,
+queries, cursors and transactions. Your application supplies credentials, SQL and
+business rules. Importing `oracle_db_helper` opens no connections.
 
-## Install and verify the connection
+Requires Python 3.12+ and `oracledb>=26.2.0`, the only direct runtime dependency.
+Thin mode is the default. For Thick mode, supply a compatible Oracle Client and
+select `DriverConfig(mode="thick", lib_dir=...)` before opening any connections.
 
-The internal package `oracle-db-helper` requires Python 3.12+ and `oracledb>=26.2.0`. Applications can install the release wheel with pip. Factory stations can use the [Windows offline installer](deploy/windows/STATION_GUIDE.md) without uv.
+## Install in an application
 
-For development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The checkout defaults to Python 3.13. CI also tests 3.12.
+From the application directory, with this repository checked out alongside it,
+choose one command for local development.
+
+```sh
+uv add --editable ../Python_OracleDbHelper
+# or
+python -m pip install -e ../Python_OracleDbHelper
+```
+
+For deployment, build a wheel with `uv build --wheel` in this repository.
+Install the resulting wheel in the application's environment.
+
+```sh
+python -m pip install ../Python_OracleDbHelper/dist/oracle_db_helper-0.2.2-py3-none-any.whl
+```
+
+## Read from Oracle
+
+Set `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` in the application environment
+or supply the values from your secret manager. This standalone example needs
+only Oracle's DUAL table.
+
+```python
+import os
+
+from oracle_db_helper import OracleConfig, OracleDbHelper
+
+config = OracleConfig(
+    user=os.environ["ORACLE_USER"],
+    password=os.environ["ORACLE_PASSWORD"],
+    dsn=os.environ["ORACLE_DSN"],
+)
+db = OracleDbHelper({"main": config}, strict_transaction=True)
+try:
+    with db.session() as session:
+        print(session.scalar("select :value from dual", {"value": 42}))
+finally:
+    db.close()
+```
+
+For an empty SELECT, `query_one()` returns `None` and `query()` preserves column
+metadata with `rows == ()`. `scalar()` raises `NoDataError` for no row and returns
+`None` for SQL NULL. See the [API contract](docs/API_CONTRACT.md) for large
+results, multiple databases, batches, PL/SQL and failure handling.
+
+## Write in a transaction
+
+Pass the worker's helper to your application functions. The example assumes
+your application owns a table called `jobs`.
+
+```python
+def finish_job(db: OracleDbHelper, job_id: int) -> int:
+    with db.transaction() as tx:
+        result = tx.execute(
+            "update jobs set status = :status where id = :id",
+            {"status": "done", "id": job_id},
+        )
+        return result.rowcount
+```
+
+The block commits once on success. An escaping exception rolls back pending
+work. Pass `tx` to functions that must share this transaction. A new transaction
+borrows a separate connection. Reconcile by business key after
+`CommitOutcomeUnknownError`. A `PostCommitCleanupError` means the commit succeeded.
+Never replay a write automatically in either case.
+
+## Django and FastAPI
+
+Create one helper per worker process after any fork. Share the helper across
+threads. Borrow a session or transaction inside the synchronous function that
+uses it. Close the helper when the worker shuts down, after requests finish.
+Each worker has its own pool limits per alias.
+
+- [Django view](examples/django_views.py) uses a lazy worker helper. Copy it
+  with [database.py](examples/database.py) into your application and map
+  `path("ready/", django_views.ready)` in your URLconf. The helper owns separate
+  Oracle connections. Django ORM transactions and `transaction.atomic()` do
+  not control writes made through this helper.
+- [FastAPI example](examples/fastapi_app.py) opens and closes the helper in
+  lifespan. Run `uvicorn examples.fastapi_app:app` from this checkout with
+  FastAPI and Uvicorn installed in the application environment. `GET /ready`
+  returns 503 if the database check fails.
+
+Keep each session, transaction and stream on its opening thread and asyncio task.
+In async code, send the **whole synchronous operation** to a worker thread.
+Avoid keeping a transaction open across `yield` or passing a live cursor to a response.
+
+## Development
 
 ```sh
 uv sync --locked
 uv run --locked pytest -q
-uv run --locked ruff check src tests deploy/windows
-uv run --locked mypy --strict src tests deploy/windows
+uv run --locked ruff check src tests examples
+uv run --locked mypy --strict src tests examples/database.py
 ```
 
-The default development group selects the same tools as the existing `pip install -e '.[dev]'` extra. uv creates an editable installation in `.venv`. You can keep an existing `.venv-dev` separate. See [release checks](docs/RELEASE.md#reproduce-the-checks) for interpreter selection, lock updates and packaging.
-
-Thin mode is the default. For Thick mode, install Oracle Client for your architecture and pass `DriverConfig(mode="thick", lib_dir=...)` when creating the helper. Choose the mode before the process opens its first connection. See the [release guide](docs/RELEASE.md) for tested configurations and offline installation.
-
-Supply `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` through your secret manager or runtime environment. For TASK-00, use `127.0.0.1:1521/FREEPDB1`. Run `uv run --locked python -m examples.mes` from the repository root to test a SELECT. See the [local Oracle guide](infra/oracle-local/README.md).
-
-For Windows x64 MES computers and test stations, follow the [offline installation guide for Python 3.12 and 3.13](deploy/windows/README.md).
-
-## Upgrade from 0.1.0 to 0.2.0
-
-Review calls to `db.execute()` and `db.execute_many()` before upgrading. Open a transaction even for a single write. Both methods raise `TransactionError` outside a transaction. Inside a transaction, they use the innermost transaction on this helper for the current thread and asyncio task by default. Its alias must match.
-
-```python
-with db.transaction("mes") as tx:
-    tx.execute(
-        "insert into station_log(event_id) values (:id)",
-        {"id": event_id},
-    )
-```
-
-A successful exit commits once. To reject the successful rows of a batch submitted with `allow_partial=True`, raise an exception and let it leave the block. If you receive `PostCommitCleanupError`, Oracle has confirmed the commit. Log the connection cleanup failure and avoid resubmitting the write.
-
-## Overlapping transactions in 0.2.2
-
-For new MES applications, use `db = OracleDbHelper(databases=configs, strict_transaction=True)`. Pass the transaction object to each function that writes data. Use `tx.execute()` for single statements and `tx.execute_many()` for batches.
-
-Avoid holding a transaction across `yield`. Generators on one thread and asyncio task share the helper's transaction stack. By default (`strict_transaction=False`), a resumed generator calling `db.execute()` or `db.execute_many()` can write into the most recently opened transaction for the same alias. Strict mode raises `TransactionError` when multiple scopes are open on that helper for the current thread and task. If scopes overlap, use explicit handles and close the newest scope first.
-
-## Closing pools
-
-`db.close()` shares a 30-second default wait across pools. `db.close_alias("mes")` disables only that alias. Pass `timeout=0` to skip waiting for leases. If the pool is busy, catch `ShutdownTimeoutError`, let sessions finish and retry close. Invalid timeouts outside `[0, threading.TIMEOUT_MAX]`, including NaN, raise `ValueError` before shutdown starts.
-
-## Examples
-
-- [MES duplicate prevention and reconciliation](docs/MES_RECONCILIATION.md). Use the application example for scoped starts, atomic finalization, read-only receipt lookup and authorized retests.
-
-- [Test station query and transaction](examples/mes.py). The station saves an event ID before submitting a measurement. One transaction writes to `station_events(event_id PRIMARY KEY, voltage)` and `station_log(event_id)`. After `CommitOutcomeUnknownError`, check that ID in a new session before deciding how to proceed.
-- [FastAPI](examples/fastapi_app.py). Install `fastapi` and `uvicorn` in the web application's virtual environment. Run `uvicorn examples.fastapi_app:app` from the repository root and call `GET /ready`. Each worker owns a helper. The synchronous endpoint runs on a worker thread and returns HTTP 503 when the pool or database is unavailable.
-- The [API reference](docs/API_CONTRACT.md) covers binds, batches, streaming, routines, result types, errors and resource lifetimes. The [architecture guide](docs/ARCHITECTURE.md) describes the components.
-
-## Troubleshooting
-
-| Symptom | What to check |
-|---|---|
-| `pool_timeout` | Compare busy and maximum in `pool_stats(alias)`. Look for long-held sessions or streams. |
-| Thin or Thick initialization fails | Check Oracle Client, its architecture and the selected process mode. Restart the process to switch modes. |
-| Local connection fails | Check the Colima profile, container health, port and FREEPDB1 service in the local guide. |
-| Commit outcome unknown | Reconcile the unique business key. Repeating DML can create duplicates. |
-| Scope or thread error | Open the session on the thread that uses it. Consume REF CURSOR results before leaving the transaction. |
-
-Limit diagnostic logs to the error code, a safe alias and a correlation ID. The original driver exception may contain sensitive information.
+The default suite tests the library offline. Oracle tests require an explicit
+opt-in on the [dedicated test database](infra/oracle-local/README.md).
+See the [documentation](docs/README.md) for release checks and optional repository tools.

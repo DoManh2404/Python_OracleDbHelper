@@ -13,8 +13,8 @@ The station may persist one measurement for an existing, acknowledged run. Offli
 Use the authorized [DEV-016 monitor](MES_STATION.md) as `api`. Provision the path once via `Outbox.provision(path, api)` during installation. On every normal startup open that same file. Stop on a missing file. Never provision automatically as a recovery action.
 
 ```python
-from examples.mes_outbox import Outbox
-from examples.mes_runs import Start
+from extras.mes.examples.mes_outbox import Outbox
+from extras.mes.examples.mes_runs import Start
 
 box = Outbox(path, api)
 cycle = box.scan(Start(start_key, serial), online=is_online())
@@ -83,7 +83,7 @@ The [SQLite tests](../tests/test_mes_outbox.py) terminate child processes on loc
 5. After a restart with missing request details, have the MES owner compare the authorized production record with the [independent verification query](MES_STATION.md#independent-verification). Review the full retest chain. Never infer confirmation from the latest PASS alone. If the original data cannot be verified, require a documented disposition by the MES owner and QA.
 6. Check authorization and current product state again before release. A confirmed FAIL, revoked permission or superseded run stays on hold. A new successful ping does not resolve a prior request.
 
-For an uncertain commit, do not issue another write. For a confirmed commit followed by cleanup failure, retrieve the existing receipt and alert operations. See [DEV-015 rollback recovery](PROGRESS.md#dev-015) for disposal and reconciliation evidence.
+For an uncertain commit, do not issue another write. For a confirmed commit followed by cleanup failure, retrieve the existing receipt and alert operations. See [DEV-015 rollback recovery](../../../docs/PROGRESS.md#dev-015) for disposal and reconciliation evidence.
 
 ## Direct online cycle without the outbox
 

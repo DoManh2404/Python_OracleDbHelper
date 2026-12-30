@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from examples.mes_monitor import Monitor
-from examples.mes_runs import Conflict, Start
-from examples.mes_station import Cycle, StationRuns, verdict
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_runs import Conflict, Start
+from extras.mes.examples.mes_station import Cycle, StationRuns, verdict
 from oracle_db_helper import CommitOutcomeUnknownError, OracleDbHelper, PostCommitCleanupError
 
 

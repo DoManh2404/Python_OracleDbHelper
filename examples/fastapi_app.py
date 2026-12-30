@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 
-from .mes import configured_helper
+from .database import configured_helper
 
 
 @asynccontextmanager

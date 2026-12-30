@@ -1,11 +1,11 @@
 # DEV-011 · Duplicate prevention and result reconciliation
 
-[MesRuns](../examples/mes_runs.py) is a synchronous application example for one station voltage reading per run. It uses the public OracleDbHelper API. The application code ships in the checkout and source archive. The library wheel retains its existing API and has no MES schema dependency.
+[MesRuns](../examples/mes_runs.py) is a synchronous application example for one station voltage reading per run. It uses the public OracleDbHelper API. The application code is available in the checkout only. The library wheel retains its existing API and has no MES schema dependency.
 
 ## Trust boundary and setup
 
 - Authenticate the caller and authorize each operation in the MES API. Construct `MesRuns` on the server using the authorized station, route, step and database alias. Never take these permissions or `allow_retest` directly from a request body. The example checks ownership against this scope on reads and writes.
-- A DBA provisions the four tables in `examples.mes_runs.SCHEMA` once in a dedicated schema outside business transactions. The integration fixture provisions them only in its disposable schema. Keep the application on a separate least-privilege account with read and insert access to runs, results and details, and read, insert and update access to products. Preserve history.
+- A DBA provisions the four tables in `extras.mes.examples.mes_runs.SCHEMA` once in a dedicated schema outside business transactions. The integration fixture provisions them only in its disposable schema. Keep the application on a separate least-privilege account with read and insert access to runs, results and details, and read, insert and update access to products. Preserve history.
 - Use printable, case-sensitive ASCII identifiers up to 64 characters with no outer spaces. Start and result keys are independently unique across the schema, including stations. Persist each key and payload at the station before sending. Use the same authoritative database for submission and reconciliation.
 - This example retains keys and history indefinitely. Before deployment agree on retention covering the longest offline and reconciliation window. Confirm station permissions, units, required measurements, completion rules and retest policy with the factory. There is no automatic cancellation, expiry or replacement for an open run. Escalate abandoned runs to the MES owner.
 
@@ -14,7 +14,7 @@
 These synthetic values illustrate application calls. The example supplies no HTTP server or station storage.
 
 ```python
-from examples.mes_runs import MesRuns, Result, Start
+from extras.mes.examples.mes_runs import MesRuns, Result, Start
 
 # db is an application-owned OracleDbHelper. Scope comes from server authorization.
 client = MesRuns(db, station="TEST-A", route_id="R1", step_id="VOLTAGE", alias="mes")
@@ -82,4 +82,4 @@ where s.start_request_id = :start_request_id and s.station = :station
   and s.route_id = :route_id and s.step_id = :step_id
 ```
 
-See the [offline cases](../tests/test_mes_runs.py), [Oracle race and rollback tests](../tests/integration/test_mes_runs_oracle.py) and [release commands](RELEASE.md#reproduce-the-checks). The tests discard responses after a confirmed Oracle commit and simulate ambiguous commit errors offline. Physical network fault injection belongs to DEV-015.
+See the [offline cases](../tests/test_mes_runs.py), [Oracle race and rollback tests](../tests/integration/test_mes_runs_oracle.py) and [release commands](../../../docs/RELEASE.md#reproduce-the-checks). The tests discard responses after a confirmed Oracle commit and simulate ambiguous commit errors offline. Physical network fault injection belongs to DEV-015.

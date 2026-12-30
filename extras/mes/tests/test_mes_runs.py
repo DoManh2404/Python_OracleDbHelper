@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
-from examples.mes_runs import Conflict, MesRuns, Result, Start
+from extras.mes.examples.mes_runs import Conflict, MesRuns, Result, Start
 from oracle_db_helper import (
     CommitOutcomeUnknownError,
     IntegrityError,

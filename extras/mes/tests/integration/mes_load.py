@@ -1,4 +1,4 @@
-"""Explicit TASK-00 exploration only. See docs/MES_LOAD.md."""
+"""Explicit TASK-00 exploration only. See extras/mes/docs/MES_LOAD.md."""
 
 import json
 import os
@@ -15,10 +15,17 @@ from time import monotonic, process_time, sleep
 import oracledb
 import pytest
 
-from examples.mes_monitor import Monitor
-from examples.mes_outbox import Outbox
-from examples.mes_runs import Start
-from examples.mes_station import STATION_SCHEMA, UNIT, VERSION, Reading, StationRuns, verdict
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_outbox import Outbox
+from extras.mes.examples.mes_runs import Start
+from extras.mes.examples.mes_station import (
+    STATION_SCHEMA,
+    UNIT,
+    VERSION,
+    Reading,
+    StationRuns,
+    verdict,
+)
 from oracle_db_helper import OracleConfig, OracleDbHelper
 
 pytestmark = pytest.mark.integration

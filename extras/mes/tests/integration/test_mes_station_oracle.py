@@ -8,10 +8,17 @@ from unittest.mock import patch
 import oracledb
 import pytest
 
-from examples.mes_monitor import Monitor
-from examples.mes_outbox import Outbox
-from examples.mes_runs import Conflict, Start
-from examples.mes_station import STATION_SCHEMA, UNIT, VERSION, Cycle, Reading, StationRuns
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_outbox import Outbox
+from extras.mes.examples.mes_runs import Conflict, Start
+from extras.mes.examples.mes_station import (
+    STATION_SCHEMA,
+    UNIT,
+    VERSION,
+    Cycle,
+    Reading,
+    StationRuns,
+)
 from oracle_db_helper import OracleConfig, OracleDbHelper
 
 pytestmark = pytest.mark.integration

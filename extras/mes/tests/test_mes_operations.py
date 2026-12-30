@@ -3,9 +3,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from examples.mes_budget import Allocation, Budget, PoolPlan, worksheet
-from examples.mes_monitor import Monitor
-from examples.mes_runs import MesRuns
+from extras.mes.examples.mes_budget import Allocation, Budget, PoolPlan, worksheet
+from extras.mes.examples.mes_monitor import Monitor
+from extras.mes.examples.mes_runs import MesRuns
 from oracle_db_helper import HealthStatus, OracleDbHelper, PoolStats
 
 API = PoolPlan("api", "line", "primary", 1, 4, 2, 3, 6)
@@ -47,7 +47,7 @@ def test_probe_window(reason: str) -> None:
     ok = HealthStatus("line", True, 1, "ok", PoolStats(1, 0, 1))
     bad = replace(ok, healthy=False, reason=reason)
     db.health_check.side_effect = [bad, bad, ok, ok]
-    with patch("examples.mes_monitor.monotonic") as clock:
+    with patch("extras.mes.examples.mes_monitor.monotonic") as clock:
         for t, alerts in [(0, set()), (4, set()), (5, {reason}), (10, {reason}), (15, set())]:
             clock.return_value = t
             assert monitor.readiness()[1] == alerts

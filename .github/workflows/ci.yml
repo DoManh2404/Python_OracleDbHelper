@@ -42,11 +42,23 @@ jobs:
       - if: matrix.driver == 'latest'
         run: python -m pip install --upgrade oracledb
       - run: python -m pip check
-      - run: python -m coverage run --branch --source=oracle_db_helper -m pytest -m 'not integration'
+      - run: python -m coverage run --branch --source=oracle_db_helper -m pytest tests extras -m 'not integration'
       - run: python -m coverage report --precision=2 --fail-under=95
-      - run: ruff check src tests deploy/windows/*.py
-      - run: mypy --strict src tests deploy/windows/*.py
+      - run: ruff check src tests examples extras
+      - run: mypy --strict src tests examples/database.py extras
       - run: uv build --python "${{ matrix.python }}"
+      - name: Check library distribution contents
+        shell: python
+        run: |
+          import tarfile, zipfile
+          from pathlib import Path
+
+          with tarfile.open(next(Path("dist").glob("*.tar.gz"))) as source:
+              assert not any("/extras/" in path for path in source.getnames())
+          with zipfile.ZipFile(next(Path("dist").glob("*.whl"))) as wheel:
+              assert "oracle_db_helper/py.typed" in wheel.namelist()
+              assert all(path.startswith("oracle_db_helper/") or ".dist-info/" in path
+                         for path in wheel.namelist())
       - name: Verify installed wheel types outside the checkout
         run: |
           python -m pip install --force-reinstall --no-deps dist/*.whl
@@ -77,7 +89,7 @@ jobs:
           architecture: x64
       - run: python -m pip install build
       - run: python -m build --wheel --outdir dist
-      - run: python deploy/windows/bundle.py ${{ matrix.target }} dist
+      - run: python extras/windows/bundle.py ${{ matrix.target }} dist
       - name: Verify ZIP and extract
         run: |
           $zip = Get-Item dist/windows/*.zip
@@ -86,7 +98,7 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath "offline bundle"
       - run: python -I "offline bundle/install.py" "station venv"
       - run: '& ".\station venv\Scripts\python.exe" -m pip install pytest'
-      - run: '& ".\station venv\Scripts\python.exe" -m pytest -q -m "not integration"'
+      - run: '& ".\station venv\Scripts\python.exe" -m pytest -q tests extras -m "not integration"'
       - name: Reject a modified offline wheel
         shell: python
         run: |
@@ -124,4 +136,4 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/odh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.python }}
         run: |
           uv sync --locked --python "${{ matrix.python }}"
-          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest -q -s -m integration
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest -q -s tests extras -m integration

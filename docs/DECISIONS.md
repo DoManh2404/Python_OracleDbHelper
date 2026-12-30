@@ -49,10 +49,13 @@ The sections below group decisions by subject. Use the public contract for the e
 
 ## Packaging and documentation
 
+- DEV-020 keeps the runtime in `src/oracle_db_helper` and framework configuration in the calling application. The checkout keeps optional MES and Windows code under `extras/`. Neither distribution includes that directory. The default tests and Oracle schema cover only library behavior. CI also runs the separate optional tests. This replaces the DEV-010 packaging layout.
+
+
 - TASK-33 targets standard CPython 3.12 and 3.13 on Windows x64 using one versioned helper wheel per release and separately pinned Windows dependencies. The station supplies Python. Each offline install targets a new venv and checks Thin import without opening a database. Thick deployments supply their own approved client.
 - DEV-010 keeps the internal MES work plan in the repository and excludes it from source distributions. Public guides and tests remain packaged. Track hosted Windows CI and acceptance of the distributed bundles at a station separately.
 - TASK-33 ships QA wheels and offline tests in a separate combined ZIP containing the exact two runtime archives. Station checks install into disposable environments and alter only an extracted wheel copy. Production environments do not require pytest.
-- Keep stable paths for the public contract, architecture, decisions, progress, release guide and roadmap. Archive earlier evidence under `history/`. The MES plan stays at the top level of `docs/` so the source distribution exclusion still matches.
+- Keep stable paths for the public contract, architecture, decisions, progress, release guide and roadmap. Archive earlier evidence under `history/`. The MES plan now lives under `extras/mes/docs/`.
 
 ## Superseded decisions
 
@@ -62,11 +65,8 @@ These entries describe 0.1.0 and its migration. Since 0.2.0, helper writes requi
 - TASK-12 originally restricted partial success to independent batches. Today `tx.execute_many(..., allow_partial=True)` leaves accepted rows pending until the transaction exits.
 - TASK-30 and TASK-32 kept the 0.1.0 artifacts separate when the transaction contract changed in 0.2.0. Restore a compatible application and wheel together.
 
-- DEV-011 keeps MES identities and SQL in the application example. Use separate unique start and result keys, one current run per route, operation and SN, and one immutable receipt per run. The reference case records one integer microvolt reading. Only an authorized same-station retest may advance a completed predecessor. Read-only lookup returns None for an unconfirmed request. Unknown commit outcomes never cause automatic DML replay. Factory policy remains with the application owner.
+## Pool isolation and disposal
+
 - DEV-012 leaves pooled session defaults unchanged. The reference MES application avoids mutable session state. A stateful application must verify its baseline on the same lease before business SQL. The [experiment](PROGRESS.md#dev-012) exercises an internal discard signal. Any public reset or discard hook requires a separate compatibility review.
-- DEV-013 and DEV-014 keep sizing inputs, request metrics and alert windows in the application. Use explicit creation status from MES writes to distinguish duplicate confirmations, including concurrent races. Example limits need factory approval.
 - DEV-015 keeps retry limited to pre-SQL acquisition. On a healthy handle with pending work, attempt rollback once before disposal even after an uncertain commit. Preserve the original exception and discard the handle. The project owner declined a fallback SQL rollback after a failed driver rollback. The initial integrity failure blocked DEV-018.
-- DEV-016 keeps the synthetic rule, unit and database expiry in a station-specific table committed with the run. Existing DEV-011 callers use the original schema. Separate measurement verdict from MES confirmation and require a current, authorized, saved PASS for the simulated gate. [Reference limits and timing](MES_STATION.md) await factory approval.
-- DEV-017 follows the project owner's [policy B](MES_OUTAGE.md). Store measurements only for acknowledged runs. Block offline starts and release. Keep SQLite at the station, commit the unresolved marker before submission and use read-only reconciliation after any possible dispatch. Capacity, rate and retention values are local reference choices pending factory validation. DEV-018 was blocked at that review.
 - DEV-015 follow-up uses an isolated capability check for the private Thin transport disconnect before admitting business SQL. The synchronous driver has no public abort in 26.2.0. After rollback failure, disconnect before pool drop and verify the handle is unusable. If that fails, quarantine the handle and stop admission to the affected pool. Preserve the primary error and the single rollback limit. Prefer a supported public equivalent when available. Requalify on driver changes. See [evidence and limitations](PROGRESS.md#dev-015).
-- DEV-018 uses a [manually invoked TASK-00 scenario](MES_LOAD.md) to compare pool maxima 2 and 3 with the same synthetic workload. Keep timed load outside default testing. The requested exploratory profile sets no production limits and leaves library defaults unchanged.
